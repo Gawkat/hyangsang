@@ -190,8 +190,8 @@ class ArticleRepository(private val articleDao: ArticleDao) {
     private suspend fun fetchContent(article: Article): FetchedPage? {
         val url = article.sourceUrl ?: return null
         return withContext(Dispatchers.IO) {
-            val document = Jsoup.connect(url).userAgent(USER_AGENT).get()
             val parser = ArticleParser()
+            val document = parser.load(url) { Jsoup.connect(it).userAgent(USER_AGENT).get() }
             if (parser.isErrorPage(url, document)) throw ErrorPageException(url)
             val pageTitle = ArticleParser.pageTitle(document)
             FetchedPage(

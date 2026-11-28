@@ -96,7 +96,7 @@ superlative.
 | Claim | Source |
 |---|---|
 | Government website explaining everyday laws in plain language, run by 법제처 since 2008 | [About page](https://m.easylaw.go.kr/MOB/About.laf): served since 2008. Run by 한국법령정보원 under contract to 법제처 |
-| Not news; the feed lists guide pages that were added or updated | *(observed)* The feed is RssNewRetrieve |
+| Not news; the feed lists guide pages that were added or updated | *(observed)* The feed is getRssNew, 최근 업데이트 |
 
 ## 슬로우뉴스 Slow News
 

@@ -29,11 +29,43 @@ class ArticleParserTest {
 
     @Test
     fun `should use EasyLawParser for easylaw URLs`() {
-        val url = "https://www.easylaw.go.kr/CSP/CnpClsMain.laf?popMenu=ov&csmSeq=1"
-        val doc = Jsoup.parse("<html><body><div id=\"ovDiv\"><div class='plv3'>EasyLaw Contents</div></div></body></html>")
+        val url = "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?csmfldSeq=1&itrfldNo=1&itritmNo=1&itrrlNo=1"
+        val doc = Jsoup.parse("<html><body><div id=\"lawContent\"><iframe class=\"law_static_content_frame\"></iframe></div></body></html>")
 
-        val result = articleParser.parse(url, doc)
-        assertEquals(listOf(ContentBlock.Text("EasyLaw Contents")), result)
+        assertTrue(articleParser.parserFor(url, doc) is EasyLawParser)
+    }
+
+    @Test
+    fun `load puts the frames a parser reads in place of them`() {
+        val url = "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?csmfldSeq=1&itrfldNo=1&itritmNo=1&itrrlNo=1"
+        val page = "<html><body><div id=\"lawContent\"><iframe class=\"law_static_content_frame\" src=\"/CSA/1/content.view.html\"></iframe></div></body></html>"
+        val frame = "<html><body><p class=\"plv3\">EasyLaw <a href=\"other.html\">Contents</a></p></body></html>"
+        val fetched = mutableListOf<String>()
+
+        val document = articleParser.load(url) {
+            fetched.add(it)
+            Jsoup.parse(if (it == url) page else frame, it)
+        }
+
+        assertEquals(listOf(url, "https://www.easylaw.go.kr/CSA/1/content.view.html"), fetched)
+        assertEquals(
+            "https://www.easylaw.go.kr/CSA/1/other.html",
+            document.selectFirst("#lawContent div.law_static_content_frame a")?.attr("href")
+        )
+        assertEquals(listOf(ContentBlock.Text("EasyLaw Contents")), articleParser.parse(url, document))
+    }
+
+    @Test
+    fun `load downloads only the page for parsers without frames`() {
+        val url = "https://www.yna.co.kr/view/AKR1"
+        val fetched = mutableListOf<String>()
+
+        articleParser.load(url) {
+            fetched.add(it)
+            Jsoup.parse("<html><body><iframe src=\"/ad.html\"></iframe></body></html>", it)
+        }
+
+        assertEquals(listOf(url), fetched)
     }
 
     @Test
@@ -89,7 +121,7 @@ class ArticleParserTest {
 
     @Test
     fun `articleUrl drops easylaw links without an article`() {
-        assertEquals(null, ArticleParser.articleUrl("https://www.easylaw.go.kr/CSP/EasyLawInfoR.laf?easySeq=1"))
+        assertEquals(null, ArticleParser.articleUrl("https://www.easylaw.go.kr/CSP/csp1/cardNews/getCardNews.do?easycsmlsKwrdSeq=1"))
     }
 
     @Test
@@ -275,8 +307,7 @@ class ArticleParserTest {
             "yonhap_sample.htm" to YonhapNewsParser(),
             "sbs_sample.html" to SbsNewsParser(),
             "hani_sample.html" to HaniNewsParser(),
-            "easylaw_sample.html" to EasyLawParser(),
-            "easylaw_qna_sample.html" to EasyLawParser(),
+            "easylaw_chapter_sample.html" to EasyLawParser(),
             "kids_donga_sample.html" to NdSoftNewsParser(),
             "slownews_sample.html" to SlowNewsParser(),
             "slownews_letter_sample.html" to SlowNewsParser(),

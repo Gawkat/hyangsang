@@ -1,6 +1,7 @@
 package dev.kettu.hyangsang.parser
 
 import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
 import java.net.URI
 
 class ArticleParser {
@@ -36,6 +37,27 @@ class ArticleParser {
         // Links can have spaces, which aren't allowed in a URL, such as 동아일보's for sections
         // named in English, "/news/K-TECH Global Leaders/article/...". Browsers encode them
         private fun encodeSpaces(url: String): String = url.trim().replace(" ", "%20")
+    }
+
+    /**
+     * Downloads the page at [url] with [fetch], along with the frames its parser reads the
+     * article from (see [ContentsParser.frames]), which are put in place of the frames.
+     */
+    fun load(url: String, fetch: (String) -> Document): Document {
+        val document = fetch(url)
+        for (frame in parserFor(url, document).frames(document)) {
+            val src = frame.absUrl("src")
+            if (src.isEmpty()) continue
+            val body = fetch(src).body()
+            // Links and images relative to the frame would be read against the page otherwise
+            body.select("[href]").forEach { it.attr("href", it.absUrl("href")) }
+            body.select("[src]").forEach { it.attr("src", it.absUrl("src")) }
+            frame.replaceWith(
+                Element("div").attr("class", frame.className()).attr("data-src", src)
+                    .appendChildren(body.childNodes().toList())
+            )
+        }
+        return document
     }
 
     private val defaultParser = GenericContentsParser()

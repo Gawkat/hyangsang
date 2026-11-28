@@ -173,7 +173,7 @@ Other things to weigh when picking defaults:
 * Several sites (동아일보, 노컷뉴스, 뉴시스, TV조선) separate paragraphs with `<br>` inside a single
   container rather than using `<p>`. `DongaNewsParser` splits them on `<br><br>`, which could be
   shared with the parsers for the others
-* 찾기쉬운 생활법령정보 links every 솔로몬의 재판 case to `SolomonRetrieveLst.laf`, the case currently
-  being voted on, so the cases are left out: they'd share one URL, and later cases would be skipped
-  as duplicates. Each case has its own page, `SolomonRetrieve.laf?trialNo=<n>`, but the trial
-  number isn't in the feed, so the sync would have to fetch the current case's page to find it
+* 찾기쉬운 생활법령정보's 솔로몬의 재판 cases are left out. Before the site's redesign in November 2026
+  the feed linked every case to the one being voted on. It now links each to its own page,
+  `getSolomonDetail.do?slmnTrialSeq=<n>`, so they could be read once `EasyLawParser` knows the page.
+  Its 100문100답 items still can't: they link to the guide they're from without the question

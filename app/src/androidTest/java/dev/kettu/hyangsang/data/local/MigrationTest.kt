@@ -200,4 +200,56 @@ class MigrationTest {
             assertEquals("timeout", it.getString(1))
         }
     }
+
+    @Test
+    fun migrate20To21_movesTheEasyLawFeed() {
+        helper.createDatabase(TEST_DB, 20).apply {
+            execSQL(
+                "INSERT INTO rss_feeds (id, title, url, category, isEnabled, lastSynced, lastSyncAttempt, lastSyncError, failedSyncs) " +
+                    "VALUES (1, 'EasyLaw', 'https://www.easylaw.go.kr/CSP/RssNewRetrieve.laf?topMenu=serviceUl7', 'Law', 1, " +
+                    "'2026-11-20T00:00:00Z', '2026-11-28T00:00:00Z', 'no items', 5)"
+            )
+            execSQL(
+                "INSERT INTO rss_feeds (id, title, url, category, isEnabled, lastSynced, lastSyncAttempt, lastSyncError, failedSyncs) " +
+                    "VALUES (2, 'Other', 'https://example.com/rss', 'News', 1, '2026-11-01T00:00:00Z', NULL, 'timeout', 2)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 21, true, MIGRATION_20_21)
+
+        db.query("SELECT url, lastSyncError, failedSyncs, lastSynced FROM rss_feeds ORDER BY id").use {
+            it.moveToFirst()
+            assertEquals("https://www.easylaw.go.kr/CSP/csp4/rssInfo/getRssNew.do", it.getString(0))
+            assertNull(it.getString(1))
+            assertEquals(0, it.getInt(2))
+            assertEquals("2026-11-20T00:00:00Z", it.getString(3))
+            it.moveToNext()
+            assertEquals("https://example.com/rss", it.getString(0))
+            assertEquals("timeout", it.getString(1))
+            assertEquals(2, it.getInt(2))
+        }
+    }
+
+    @Test
+    fun migrate20To21_keepsAFeedAlreadyAtTheNewAddress() {
+        helper.createDatabase(TEST_DB, 20).apply {
+            execSQL(
+                "INSERT INTO rss_feeds (id, title, url, category, isEnabled, lastSynced, failedSyncs) " +
+                    "VALUES (1, 'Old', 'https://www.easylaw.go.kr/CSP/RssNewRetrieve.laf?topMenu=serviceUl7', 'Law', 1, '2026-11-01T00:00:00Z', 0)"
+            )
+            execSQL(
+                "INSERT INTO rss_feeds (id, title, url, category, isEnabled, lastSynced, failedSyncs) " +
+                    "VALUES (2, 'New', 'https://www.easylaw.go.kr/CSP/csp4/rssInfo/getRssNew.do', 'Law', 1, '2026-11-01T00:00:00Z', 0)"
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 21, true, MIGRATION_20_21)
+
+        db.query("SELECT COUNT(*) FROM rss_feeds WHERE url = 'https://www.easylaw.go.kr/CSP/csp4/rssInfo/getRssNew.do'").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+    }
 }

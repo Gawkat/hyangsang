@@ -57,13 +57,14 @@ class ErrorPageTest {
 
     @Test
     fun `EasyLaw pages that redirect away from the article are error pages`() {
-        val guide = "https://www.easylaw.go.kr/CSP/CnpClsMain.laf?popMenu=ov&csmSeq=999999&ccfNo=3"
-        val answer = "https://www.easylaw.go.kr/CSP/OnhunqueansInfoRetrieve.laf?onhunqnaAstSeq=1&onhunqueSeq=9"
+        val guide = "https://www.easylaw.go.kr/CSP/csp1/lifeLawDetail/getLifeLawDetail.do?" +
+            "csmfldSeq=999999&itrfldNo=1&itritmNo=1&itrrlNo=1"
         val html = "<html><body><p>찾기쉬운 생활법령정보</p></body></html>"
 
-        assertTrue(isErrorPage(guide, html, "https://www.easylaw.go.kr/CSP/Main.laf"))
-        assertTrue(isErrorPage(answer, html, "https://www.easylaw.go.kr/CSP/OnhunqueansLstRetrieve.laf"))
-        assertFalse(isErrorPage(guide, "<div id='ovDiv'><div class='plv3'>본문</div></div>"))
+        assertTrue(isErrorPage(guide, html, "https://www.easylaw.go.kr/CSP/csp1/themeLaw/getThemeLawList.do"))
+        assertFalse(
+            isErrorPage(guide, "<div id='lawContent'><iframe class='law_static_content_frame'></iframe></div>")
+        )
     }
 
     @Test
