@@ -23,6 +23,13 @@ interface ContentsParser {
      * ended up. Check it before [extractContents], which changes the document.
      */
     fun isErrorPage(url: String, document: Document): Boolean = false
+
+    /**
+     * The frames of the page that hold the article, such as an iframe the site loads the text
+     * into. [ArticleParser.load] downloads each and puts its body in place of the frame, as a div
+     * with the frame's classes, before the page is parsed.
+     */
+    fun frames(document: Document): List<Element> = emptyList()
 }
 
 fun Element.parseBlocks(): List<ContentBlock> {

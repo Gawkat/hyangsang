@@ -91,7 +91,11 @@ private fun check(feed: Feed, articles: Int, save: File?): FeedResult {
     for (item in items.take(articles)) {
         Thread.sleep(DELAY_MILLIS)
         val document = try {
-            retried { Jsoup.connect(item.url).userAgent(USER_AGENT).timeout(TIMEOUT_MILLIS).get() }
+            retried {
+                ArticleParser().load(item.url) {
+                    Jsoup.connect(it).userAgent(USER_AGENT).timeout(TIMEOUT_MILLIS).get()
+                }
+            }
         } catch (e: Exception) {
             unreachable.add("${item.url}: ${e.describe()}")
             continue

@@ -75,7 +75,22 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
     }
 }
 
+// 찾기쉬운 생활법령정보 moved its feed in its redesign, and the old address redirects to its home
+// page. A feed already at the new address keeps it, and the old one is left to fail
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "UPDATE OR IGNORE `rss_feeds` SET `url` = ?, `lastSyncError` = NULL, `failedSyncs` = 0 " +
+                    "WHERE `url` = ?",
+            arrayOf<Any>(
+                "https://www.easylaw.go.kr/CSP/csp4/rssInfo/getRssNew.do",
+                "https://www.easylaw.go.kr/CSP/RssNewRetrieve.laf?topMenu=serviceUl7"
+            )
+        )
+    }
+}
+
 val ALL_MIGRATIONS = arrayOf(
     MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
-    MIGRATION_18_19, MIGRATION_19_20
+    MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21
 )

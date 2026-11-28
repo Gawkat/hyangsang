@@ -148,7 +148,7 @@ object DefaultData {
         // The government's plain-language guide to everyday law, as its feed of updated pages
         DefaultFeed(
             source = DefaultSource.EASYLAW,
-            url = "https://www.easylaw.go.kr/CSP/RssNewRetrieve.laf?topMenu=serviceUl7",
+            url = "https://www.easylaw.go.kr/CSP/csp4/rssInfo/getRssNew.do",
             category = DefaultCategory.LAW,
             addedIn = 2,
             isSection = false

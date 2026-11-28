@@ -7,30 +7,31 @@ import java.net.URI
 /**
  * Pages from 찾기쉬운 생활법령정보 (easylaw.go.kr), the Ministry of Government Legislation's
  * plain-language guide to everyday law. Its update feed mixes several kinds of pages, of which
- * chapters of the law guides and questions from 백문백답 are read.
+ * chapters of the law guides are read.
  */
 class EasyLawParser : ContentsParser {
     companion object {
         const val HOST = "easylaw.go.kr"
 
-        // The pages the feed links to that have text. Its links to card news, webtoons, videos,
-        // news, newsletters and notices lead to a list, the home page or an error page instead.
-        // Cases from 솔로몬의 재판 all link to the page of the case being voted on, so every case
-        // would share one URL and show whichever case is current
-        private val articlePages = setOf(
-            "CnpClsMain.laf",
-            "OnhunqueansInfoRetrieve.laf"
-        )
+        // A chapter of a law guide, which the feed's 생활법령 items link to. Its links to card news,
+        // webtoons, cases from 솔로몬의 재판, news and notices lead to pages with little text or
+        // none. Its 100문100답 items all link to the guide they're from, without the question, so
+        // the page shows one of the guide's chapters instead
+        private const val CHAPTER_PAGE = "/CSP/csp1/lifeLawDetail/getLifeLawDetail.do"
 
-        // Blocks of the guides and answers are divs classed by their depth, e.g. "plv3a", or
-        // "tplv2d" inside a box
-        private val blockClassRegex = Regex("""^t?plv(\d)""")
+        // The guide and the chapter's section, topic and chapter numbers
+        private val chapterParams = listOf("csmfldSeq", "itrfldNo", "itritmNo", "itrrlNo")
 
-        // Icons, such as the arrows marking each depth, and buttons
-        private val decorationImageRegex = Regex("""/(CSP/images|common/images)/""")
+        // The chapter the page shows, as the numbers in chapterParams after the guide's
+        private const val SHOWN_CHAPTER = "#lawDetailRecent"
+        private val shownChapterAttrs = listOf("data-ccf-no", "data-cci-no", "data-cnp-cls-no")
 
-        private const val GUIDE_ID = "ovDiv"
-        private const val ANSWER = "ul.question li.qa"
+        // The page loads the chapter's text into this frame
+        private const val FRAME = "#lawContent iframe.law_static_content_frame"
+        private const val LOADED_FRAME = "#lawContent div.law_static_content_frame"
+
+        // Blocks of a chapter are classed by their depth, e.g. "plv3", or "tplv2" inside a box
+        private val blockClassRegex = Regex("""^plv(\d)""")
 
         /**
          * The page to download for a feed [link], or null when the link doesn't lead to an article.
@@ -38,103 +39,69 @@ class EasyLawParser : ContentsParser {
          */
         fun articleUrl(link: String): String? {
             val url = link.trim().replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://")
-            val page = try {
-                URI(url).path.orEmpty().substringAfterLast('/')
+            val uri = try {
+                URI(url)
             } catch (_: Exception) {
                 return null
             }
-            return url.takeIf { page in articlePages }
+            if (uri.path != CHAPTER_PAGE) return null
+            val params = queryParams(uri)
+            return url.takeIf { chapterParams.all { !params[it].isNullOrEmpty() } }
         }
+
+        private fun queryParams(uri: URI): Map<String, String> =
+            uri.rawQuery.orEmpty().split('&').filter { '=' in it }
+                .associate { it.substringBefore('=') to it.substringAfter('=') }
     }
 
     override fun recognizes(document: Document): Boolean =
-        document.getElementById(GUIDE_ID) != null || document.selectFirst(ANSWER) != null
+        document.selectFirst(LOADED_FRAME) != null || document.selectFirst(FRAME) != null
 
-    // A guide chapter or answer that doesn't exist redirects to the home page or the list of
-    // answers, which isn't one of the article pages
-    override fun isErrorPage(url: String, document: Document): Boolean =
-        articleUrl(url) != null && document.location().isNotEmpty() &&
-                articleUrl(document.location()) == null
+    override fun frames(document: Document): List<Element> = document.select(FRAME)
 
-    override fun extractContents(document: Document, title: String?): List<ContentBlock> {
-        val guide: Element? = document.getElementById(GUIDE_ID)
-        if (guide != null) return guide(document, guide, title)
-        document.select(ANSWER).firstOrNull()?.let { return answer(document, it) }
-        return GenericContentsParser().extractContents(document, title)
+    // A guide that doesn't exist redirects to the list of guides, and a chapter that doesn't
+    // exist shows the guide's first chapter instead
+    override fun isErrorPage(url: String, document: Document): Boolean {
+        if (articleUrl(url) == null) return false
+        val location = document.location().ifEmpty { return false }
+        if (articleUrl(location) == null) return true
+        val shown = document.selectFirst(SHOWN_CHAPTER) ?: return false
+        val asked = try {
+            queryParams(URI(location))
+        } catch (_: Exception) {
+            return false
+        }
+        return shownChapterAttrs.zip(chapterParams.drop(1)).any { (attr, param) ->
+            shown.hasAttr(attr) && shown.attr(attr) != asked[param]
+        }
     }
 
-    // A chapter of a law guide, whose sections and topics are its first two depths
-    private fun guide(document: Document, body: Element, title: String?): List<ContentBlock> {
-        val footers = document.takeFooters()
-        // The chapter title, which the feed title already ends with
-        body.select(".cnpClsTitle").forEach { heading ->
-            if (title?.endsWith(heading.text().trim()) == true) {
-                heading.remove()
-            } else {
-                heading.tagName("h3")
-            }
-        }
-        body.cleanBlocks { depth, isBoxed ->
-            when {
-                isBoxed -> "p"
-                depth == 1 -> "h3"
-                depth == 2 -> "h4"
-                else -> "p"
+    override fun extractContents(document: Document, title: String?): List<ContentBlock> {
+        val body = document.selectFirst(LOADED_FRAME)
+            ?: return GenericContentsParser().extractContents(document, title)
+        val footers = document.footers()
+        // The bullets marking each depth, the links to regulation cards and the copy and bookmark
+        // buttons
+        body.select("span.ovmk, a.btrCard, a[onclick^=openBtrCard], button").remove()
+        body.select("img[src^=http://]").forEach { it.attr("src", it.attr("src").replaceFirst("http://", "https://")) }
+        // The chapter's sections and topics are its first two depths
+        body.select("p").forEach { p ->
+            val depth = blockClassRegex.find(p.className())?.groupValues?.get(1)?.toInt() ?: return@forEach
+            when (depth) {
+                1 -> p.tagName("h3")
+                2 -> p.tagName("h4")
             }
         }
         return body.parseBlocks() + footers
     }
 
-    // A question from 백문백답, with its answer
-    private fun answer(document: Document, qa: Element): List<ContentBlock> {
-        val footers = document.takeFooters()
-        val question = qa.select(".ttl").firstOrNull()?.text()?.trim()
-        val answer = qa.select(".ans").firstOrNull() ?: return emptyList()
-        // The recommend, bookmark and share buttons
-        answer.select(".recBtn").remove()
-        answer.cleanBlocks { _, _ -> "p" }
-
-        val blocks = mutableListOf<ContentBlock>()
-        if (!question.isNullOrEmpty()) blocks.add(ContentBlock.Heading(question, 3))
-        blocks.addAll(answer.parseBlocks())
-        return blocks + footers
-    }
-
-    // Turns the depth divs into blocks parseBlocks reads, named by [tagFor], and drops their
-    // icons, print checkboxes and copy and bookmark buttons
-    private fun Element.cleanBlocks(tagFor: (depth: Int, isBoxed: Boolean) -> String) {
-        select(
-            "label.labelnone, a[href=#copyAddress], a[href=#addBookmark], a[onclick^=openBtrCard], " +
-                ".sns_pop, button"
-        ).remove()
-        select("img").forEach { if (decorationImageRegex.containsMatchIn(it.attr("src"))) it.remove() }
-        select("img[src^=http://]").forEach { it.attr("src", it.attr("src").replaceFirst("http://", "https://")) }
-
-        select("div").forEach { div ->
-            val match = blockClassRegex.find(div.className()) ?: return@forEach
-            // Boxes hold tables or paragraphs of their own, which are read as they are
-            if (div.select("p, table, div").any { it !== div }) return@forEach
-            div.tagName(tagFor(match.groupValues[1].toInt(), div.className().startsWith("t")))
-        }
-        // Table cells with bare text
-        select("td, th").forEach { cell ->
-            if (cell.select("p, div, table").firstOrNull() == null) cell.tagName("p")
-        }
-        // Headings in answers are marked with a diamond, "◇ 국내 전문인력 양성 지원"
-        select("p").forEach { p ->
-            val text = p.text().trim()
-            if (text.startsWith("◇")) p.replaceWith(Element("h4").text(text.removePrefix("◇").trim()))
-        }
-    }
-
-    // Removes the box after the body with the date the information was last checked against the
-    // law and the note that it isn't legal advice, and returns those two as footers
-    private fun Document.takeFooters(): List<ContentBlock> {
-        val box = select(".info_box").firstOrNull() ?: return emptyList()
-        box.remove()
+    // The note after the body with the date the information was last checked against the law,
+    // and that it isn't legal advice
+    private fun Document.footers(): List<ContentBlock> {
+        val notice = selectFirst("section.law_notice") ?: return emptyList()
         return listOfNotNull(
-            box.select("strong").firstOrNull()?.text(),
-            box.select("li").firstOrNull()?.text()
+            notice.selectFirst("h4")?.text(),
+            notice.select("li").firstOrNull { "법률적 판단" in it.text() }?.text()
         ).map { it.replace(Regex("""\s+"""), " ").trim() }
             .filter { it.isNotEmpty() }
             .map { ContentBlock.Footer(it) }

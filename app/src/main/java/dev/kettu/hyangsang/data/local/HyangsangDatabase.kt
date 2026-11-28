@@ -21,7 +21,7 @@ import kotlinx.coroutines.runBlocking
         VocabularyWord::class,
         RssFeed::class
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 @TypeConverters(ContentBlockTypeConverter::class)
