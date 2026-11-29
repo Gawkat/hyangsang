@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -42,6 +41,7 @@ import dev.kettu.hyangsang.data.local.dao.DictionaryWithSenses
 import dev.kettu.hyangsang.data.prefs.BookParagraphs
 import dev.kettu.hyangsang.data.prefs.ReaderSettings
 import dev.kettu.hyangsang.parser.ContentBlock
+import dev.kettu.hyangsang.ui.components.rememberExpandedSheetState
 import dev.kettu.hyangsang.ui.settings.openInBrowser
 import kotlinx.coroutines.launch
 
@@ -169,7 +169,7 @@ fun LookupSheet(
             lookup.close()
             onClearLookup()
         },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = rememberExpandedSheetState(),
         scrimColor = Color.Transparent
     ) {
         DefinitionOverlay(

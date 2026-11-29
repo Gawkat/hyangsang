@@ -10,11 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.toUpperCase
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -41,7 +41,7 @@ fun ArticleHeader(
     Column(modifier = modifier.padding(bottom = 24.dp)) {
         ClickableText(
             text = sourceLabel(articleWithFeed.feed, articleWithFeed.article.sourceUrl)
-                .toUpperCase(Locale.current),
+                .toUpperCase(LocalLocale.current),
             textId = "feed-title",
             selectedRange = selection.rangeIn("feed-title"),
             onWordClick = onWordClick,

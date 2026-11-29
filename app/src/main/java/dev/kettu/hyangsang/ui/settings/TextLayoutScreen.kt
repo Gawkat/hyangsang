@@ -16,15 +16,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -132,21 +131,26 @@ fun TextLayoutScreen(
 
 @Composable
 private fun LineSpacingSlider(lineSpacing: Float, onLineSpacingChange: (Float) -> Unit) {
-    var sliderValue by remember(lineSpacing) { mutableFloatStateOf(lineSpacing) }
-    val steps = ((ReaderSettings.MAX_LINE_SPACING - ReaderSettings.MIN_LINE_SPACING) * 10).roundToInt() - 1
+    val sliderState = remember {
+        SliderState(
+            value = lineSpacing,
+            steps = ((ReaderSettings.MAX_LINE_SPACING - ReaderSettings.MIN_LINE_SPACING) * 10).roundToInt() - 1,
+            trackRange = ReaderSettings.MIN_LINE_SPACING..ReaderSettings.MAX_LINE_SPACING
+        )
+    }
+    // Follows the setting when it changes elsewhere, such as by resetting the defaults
+    LaunchedEffect(lineSpacing) { sliderState.value = lineSpacing }
 
     Column {
-        ControlLabel(stringResource(R.string.line_spacing_label), formatLineSpacing(sliderValue))
+        ControlLabel(stringResource(R.string.line_spacing_label), formatLineSpacing(sliderState.value))
         Slider(
-            value = sliderValue,
+            state = sliderState,
             onValueChange = {
-                sliderValue = it
+                sliderState.value = it
                 // Round to one decimal so presets in the reader sheet can match
                 val rounded = (it * 10).roundToInt() / 10f
                 if (rounded != lineSpacing) onLineSpacingChange(rounded)
-            },
-            valueRange = ReaderSettings.MIN_LINE_SPACING..ReaderSettings.MAX_LINE_SPACING,
-            steps = steps
+            }
         )
     }
 }

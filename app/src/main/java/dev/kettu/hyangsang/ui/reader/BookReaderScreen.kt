@@ -45,7 +45,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,6 +72,7 @@ import dev.kettu.hyangsang.data.prefs.ReaderSettings
 import dev.kettu.hyangsang.data.repository.LookupContext
 import dev.kettu.hyangsang.parser.epub.EpubParser
 import dev.kettu.hyangsang.ui.components.readingTimeText
+import dev.kettu.hyangsang.ui.components.rememberExpandedSheetState
 import dev.kettu.hyangsang.ui.library.percentText
 import dev.kettu.hyangsang.ui.viewmodel.BookReaderViewModel
 import dev.kettu.hyangsang.ui.viewmodel.DictionaryViewModel
@@ -482,7 +482,7 @@ fun ContentsSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberExpandedSheetState()
     ) {
         Column(modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp)) {
             Text(stringResource(R.string.book_contents), style = MaterialTheme.typography.headlineSmall)
