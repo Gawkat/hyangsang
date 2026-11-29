@@ -10,12 +10,11 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -82,24 +81,30 @@ fun ControlLabel(text: String, value: String? = null) {
 @Composable
 fun TextSizeControl(textSize: Int, onTextSizeChange: (Int) -> Unit) {
     // Local state keeps the thumb under the finger; the saved setting follows asynchronously
-    var sliderValue by remember(textSize) { mutableFloatStateOf(textSize.toFloat()) }
+    val sliderState = remember {
+        SliderState(
+            value = textSize.toFloat(),
+            steps = ReaderSettings.MAX_TEXT_SIZE - ReaderSettings.MIN_TEXT_SIZE - 1,
+            trackRange = ReaderSettings.MIN_TEXT_SIZE.toFloat()..ReaderSettings.MAX_TEXT_SIZE.toFloat()
+        )
+    }
+    // Follows the setting when it changes elsewhere, such as by resetting the defaults
+    LaunchedEffect(textSize) { sliderState.value = textSize.toFloat() }
 
     Column {
-        ControlLabel(stringResource(R.string.text_size_label), "${sliderValue.roundToInt()} sp")
+        ControlLabel(stringResource(R.string.text_size_label), "${sliderState.value.roundToInt()} sp")
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("가", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Slider(
-                value = sliderValue,
+                state = sliderState,
                 onValueChange = {
-                    sliderValue = it
+                    sliderState.value = it
                     val rounded = it.roundToInt()
                     if (rounded != textSize) onTextSizeChange(rounded)
                 },
-                valueRange = ReaderSettings.MIN_TEXT_SIZE.toFloat()..ReaderSettings.MAX_TEXT_SIZE.toFloat(),
-                steps = ReaderSettings.MAX_TEXT_SIZE - ReaderSettings.MIN_TEXT_SIZE - 1,
                 modifier = Modifier.weight(1f)
             )
             Text("가", fontSize = 24.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

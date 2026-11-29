@@ -281,7 +281,6 @@ private fun TopicsStep(
             // The level comes first: for a learner it matters more than the topics
             SectionLabel(stringResource(R.string.setup_reading_level))
             ListItem(
-                headlineContent = { Text(stringResource(R.string.setup_easier_reading)) },
                 supportingContent = { Text(stringResource(R.string.setup_easier_reading_description)) },
                 leadingContent = { Checkbox(checked = easierReading, onCheckedChange = null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -292,7 +291,7 @@ private fun TopicsStep(
                         onValueChange = onEasierReadingChange
                     )
                     .padding(horizontal = 8.dp)
-            )
+            ) { Text(stringResource(R.string.setup_easier_reading)) }
             SectionLabel(stringResource(R.string.setup_topics), modifier = Modifier.padding(top = 16.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -388,12 +387,11 @@ private fun DoneStep(onFinish: () -> Unit) {
 @Composable
 private fun HintRow(icon: ImageVector, @StringRes title: Int, @StringRes description: Int) {
     ListItem(
-        headlineContent = { Text(stringResource(title)) },
         supportingContent = { Text(stringResource(description)) },
         leadingContent = { Icon(icon, contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.padding(horizontal = 8.dp)
-    )
+    ) { Text(stringResource(title)) }
 }
 
 // A step's heading above its [content], which fills the rest of the screen above the [bottomBar]

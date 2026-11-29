@@ -206,7 +206,6 @@ fun SettingsScreen(
 
             SectionHeader(stringResource(R.string.reader_preferences_section))
             ListItem(
-                headlineContent = { Text(stringResource(R.string.text_layout_title)) },
                 supportingContent = {
                     Text(
                         stringResource(
@@ -222,7 +221,7 @@ fun SettingsScreen(
                 leadingContent = { Icon(Icons.Outlined.FormatSize, contentDescription = null) },
                 trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
                 modifier = Modifier.clickable(onClick = onTextLayoutClick)
-            )
+            ) { Text(stringResource(R.string.text_layout_title)) }
             SettingsItem(
                 icon = Icons.Outlined.Speed,
                 title = stringResource(R.string.reading_speed_setting),
@@ -232,12 +231,11 @@ fun SettingsScreen(
 
             SectionHeader(stringResource(R.string.feeds_title))
             ListItem(
-                headlineContent = { Text(stringResource(R.string.manage_feeds)) },
                 supportingContent = { FeedsSummary(feeds) },
                 leadingContent = { ManageFeedsIcon(hasNewFeeds = hasNewDefaultFeeds) },
                 trailingContent = { Icon(Icons.Default.ChevronRight, contentDescription = null) },
                 modifier = Modifier.clickable(onClick = onManageFeedsClick)
-            )
+            ) { Text(stringResource(R.string.manage_feeds)) }
             SettingsItem(
                 icon = Icons.Outlined.Sync,
                 title = stringResource(R.string.background_refresh_setting),
@@ -245,7 +243,6 @@ fun SettingsScreen(
                 onClick = { openDialog = SettingsDialog.FEED_SYNC_INTERVAL }
             )
             ListItem(
-                headlineContent = { Text(stringResource(R.string.unread_counts_setting)) },
                 supportingContent = { Text(stringResource(R.string.unread_counts_summary)) },
                 leadingContent = { Icon(Icons.Outlined.Numbers, contentDescription = null) },
                 trailingContent = { Switch(checked = showUnreadCounts, onCheckedChange = null) },
@@ -254,11 +251,10 @@ fun SettingsScreen(
                     onValueChange = onShowUnreadCountsChange,
                     role = Role.Switch
                 )
-            )
+            ) { Text(stringResource(R.string.unread_counts_setting)) }
 
             SectionHeader(stringResource(R.string.dictionary_section))
             ListItem(
-                headlineContent = { Text(stringResource(R.string.collect_lookup_reports_setting)) },
                 supportingContent = { Text(stringResource(R.string.collect_lookup_reports_summary)) },
                 leadingContent = { Icon(Icons.Outlined.Flag, contentDescription = null) },
                 trailingContent = { Switch(checked = collectLookupReports, onCheckedChange = null) },
@@ -267,7 +263,7 @@ fun SettingsScreen(
                     onValueChange = onCollectLookupReportsChange,
                     role = Role.Switch
                 )
-            )
+            ) { Text(stringResource(R.string.collect_lookup_reports_setting)) }
             // Reports saved before turning the setting off can still be shared
             if (lookupReportCount > 0) {
                 SettingsItem(
@@ -333,7 +329,6 @@ fun SettingsScreen(
                 onClick = { openDialog = SettingsDialog.PALETTE_ATTRIBUTION }
             )
             ListItem(
-                headlineContent = { Text(stringResource(R.string.report_issue_nav)) },
                 supportingContent = { Text(stringResource(R.string.report_issue_summary)) },
                 leadingContent = { Icon(Icons.Outlined.BugReport, contentDescription = null) },
                 trailingContent = {
@@ -342,11 +337,8 @@ fun SettingsScreen(
                 modifier = Modifier.clickable {
                     openInBrowser(context, Constants.GITHUB_REPORT_ISSUE_URL)
                 }
-            )
+            ) { Text(stringResource(R.string.report_issue_nav)) }
             ListItem(
-                headlineContent = {
-                    Text(stringResource(R.string.version_label, BuildConfig.VERSION_NAME))
-                },
                 supportingContent = {
                     Text(
                         stringResource(
@@ -356,7 +348,9 @@ fun SettingsScreen(
                     )
                 },
                 leadingContent = { Icon(Icons.Outlined.Info, contentDescription = null) }
-            )
+            ) {
+                Text(stringResource(R.string.version_label, BuildConfig.VERSION_NAME))
+            }
         }
     }
 
@@ -513,11 +507,10 @@ private fun SettingsItem(
     summary: String? = null
 ) {
     ListItem(
-        headlineContent = { Text(title) },
         supportingContent = summary?.let { { Text(it) } },
         leadingContent = { Icon(icon, contentDescription = null) },
         modifier = Modifier.clickable(onClick = onClick)
-    )
+    ) { Text(title) }
 }
 
 // "7 of 8 on · 1 couldn't update", with the failure part in the error colour

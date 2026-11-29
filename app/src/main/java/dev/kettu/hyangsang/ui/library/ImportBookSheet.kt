@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.TextSnippet
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -24,7 +24,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +36,7 @@ import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.repository.BookImport
 import dev.kettu.hyangsang.data.repository.BookImportFailure
 import dev.kettu.hyangsang.ui.components.readingTimeText
+import dev.kettu.hyangsang.ui.components.rememberExpandedSheetState
 import dev.kettu.hyangsang.ui.viewmodel.BookImportState
 import java.io.File
 
@@ -52,7 +52,7 @@ fun ImportBookSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberExpandedSheetState()
     ) {
         Column(modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
             when (state) {
@@ -165,7 +165,7 @@ private fun Failed(reason: BookImportFailure, onDismiss: () -> Unit) {
             Triple(Icons.AutoMirrored.Outlined.MenuBook, R.string.import_fixed_layout_title, R.string.import_fixed_layout_body)
 
         BookImportFailure.NO_TEXT ->
-            Triple(Icons.Outlined.TextSnippet, R.string.import_no_text_title, R.string.import_no_text_body)
+            Triple(Icons.AutoMirrored.Outlined.TextSnippet, R.string.import_no_text_title, R.string.import_no_text_body)
 
         BookImportFailure.TOO_LARGE ->
             Triple(Icons.Outlined.ErrorOutline, R.string.import_too_large_title, R.string.import_too_large_body)

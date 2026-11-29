@@ -28,7 +28,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.defaults.DefaultFeed
 import dev.kettu.hyangsang.data.defaults.DefaultSource
+import dev.kettu.hyangsang.ui.components.rememberExpandedSheetState
 
 /**
  * Built-in [feeds] grouped by source, with a description of each source, to pick feeds to add.
@@ -68,7 +68,7 @@ fun BuiltInFeedsSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberExpandedSheetState()
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -202,7 +202,6 @@ private fun SourceRow(
 ) {
     val name = stringResource(source.label)
     ListItem(
-        headlineContent = { Text(name, style = MaterialTheme.typography.titleMedium) },
         supportingContent = {
             Text(
                 text = stringResource(source.about),
@@ -235,7 +234,7 @@ private fun SourceRow(
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onExpandToggle)
-    )
+    ) { Text(name, style = MaterialTheme.typography.titleMedium) }
 }
 
 // A feed by its section, or by its category for sources with a single feed
@@ -248,7 +247,6 @@ private fun FeedRow(
     onToggle: () -> Unit
 ) {
     ListItem(
-        headlineContent = { Text(stringResource(feed.section ?: feed.category.label)) },
         // Added feeds are shown by their checked, disabled checkbox
         supportingContent = if (isNew && !isAdded) {
             { Text(stringResource(R.string.built_in_feed_new), color = MaterialTheme.colorScheme.primary) }
@@ -266,5 +264,5 @@ private fun FeedRow(
                 onValueChange = { onToggle() }
             )
             .padding(start = 40.dp)
-    )
+    ) { Text(stringResource(feed.section ?: feed.category.label)) }
 }

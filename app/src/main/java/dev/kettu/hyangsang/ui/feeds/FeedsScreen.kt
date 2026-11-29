@@ -61,7 +61,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,6 +99,7 @@ import dev.kettu.hyangsang.data.repository.FeedCheckResult
 import dev.kettu.hyangsang.ui.components.FeedAvatar
 import dev.kettu.hyangsang.ui.components.SourceInfoSheet
 import dev.kettu.hyangsang.ui.components.rememberCategoryIcons
+import dev.kettu.hyangsang.ui.components.rememberExpandedSheetState
 import dev.kettu.hyangsang.ui.utils.DateTimeUtils
 import dev.kettu.hyangsang.ui.viewmodel.RssFeedViewModel
 import kotlinx.coroutines.launch
@@ -575,26 +575,6 @@ private fun GroupHeader(
     Column(modifier = modifier) {
         HorizontalDivider()
         ListItem(
-            headlineContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            },
             supportingContent = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -679,7 +659,26 @@ private fun GroupHeader(
                 ),
                 onClick = onToggleExpanded
             )
-        )
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Icon(
+                    imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
 
@@ -716,9 +715,6 @@ private fun FeedRow(
     val category = feed.category.takeIf { grouping == FeedGrouping.SOURCE && it != title }
 
     ListItem(
-        headlineContent = {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
         supportingContent = { FeedStatus(feed, category, isRefreshing) },
         leadingContent = {
             when (grouping) {
@@ -751,7 +747,9 @@ private fun FeedRow(
             }
         },
         modifier = modifier.clickable(onClick = onClick)
-    )
+    ) {
+        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 // "Updated 14 min. ago", or "Culture · Updated 14 min. ago" with a [category], with failures
@@ -841,7 +839,7 @@ private fun AddFeedSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberExpandedSheetState()
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -965,7 +963,7 @@ private fun EditFeedSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberExpandedSheetState()
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
