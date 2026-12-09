@@ -1,6 +1,7 @@
 package dev.kettu.hyangsang.parser.epub
 
 import dev.kettu.hyangsang.parser.ContentBlock
+import dev.kettu.hyangsang.parser.ContentSpan
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -69,7 +70,7 @@ class EpubParser(private val limits: EpubLimits = EpubLimits()) {
 
     companion object {
         /** Raise when a change should reach books already imported, which are then parsed again. */
-        const val VERSION = 5
+        const val VERSION = 6
 
         const val IMAGE_PREFIX = "book-image:"
 
@@ -435,11 +436,14 @@ private class ChapterAssembler(
         val parts = mutableListOf<List<ContentBlock>>()
         var part = mutableListOf<ContentBlock>()
         var length = 0
-        for (block in chapter.blocks) {
+        for (block in chapter.blocks.flatMap { pieces(it) }) {
             if (length + block.length() > EpubParser.MAX_CHAPTER_CHARS && part.isNotEmpty()) {
-                // Prefer to start the next part at a heading in the second half of this one
+                // Prefer to start the next part at a heading in the second half of this one, if
+                // the block still fits in the part after it
                 val heading = part.indexOfLast { it is ContentBlock.Heading }
-                val cut = if (heading > part.size / 2) heading else part.size
+                val fitsAfterHeading = heading > part.size / 2 &&
+                    part.subList(heading, part.size).sumOf { it.length() } + block.length() <= EpubParser.MAX_CHAPTER_CHARS
+                val cut = if (fitsAfterHeading) heading else part.size
                 parts.add(part.subList(0, cut).toList())
                 part = part.subList(cut, part.size).toMutableList()
                 length = part.sumOf { it.length() }
@@ -451,6 +455,47 @@ private class ChapterAssembler(
         return parts.mapIndexed { i, blocks ->
             val title = if (i == 0 || chapter.title == null) chapter.title else "${chapter.title} (${i + 1})"
             EpubChapter(title, blocks)
+        }
+    }
+
+    /**
+     * A block too long for a part on its own, such as a chapter written as one paragraph of
+     * lines, in pieces that fit: cut at a line break, or else at a space, in the second half of
+     * each piece.
+     */
+    private fun pieces(block: ContentBlock): List<ContentBlock> {
+        if (block.length() <= EpubParser.MAX_CHAPTER_CHARS) return listOf(block)
+        return when (block) {
+            is ContentBlock.Text -> cut(block.text, block.spans).map { (text, spans) -> ContentBlock.Text(text, spans) }
+            is ContentBlock.Footer -> cut(block.text, emptyList()).map { (text, _) -> ContentBlock.Footer(text) }
+            else -> listOf(block)
+        }
+    }
+
+    private fun cut(text: String, spans: List<ContentSpan>): List<Pair<String, List<ContentSpan>>> {
+        val max = EpubParser.MAX_CHAPTER_CHARS
+        val ranges = mutableListOf<IntRange>()
+        var start = 0
+        while (text.length - start > max) {
+            val limit = start + max
+            val end = listOf('\n', ' ').firstNotNullOfOrNull { separator ->
+                text.lastIndexOf(separator, limit - 1).takeIf { it > start + max / 2 }?.plus(1)
+            } ?: limit
+            ranges.add(start until end)
+            start = end
+        }
+        ranges.add(start until text.length)
+        return ranges.mapNotNull { range ->
+            var from = range.first
+            var to = range.last + 1
+            while (from < to && text[from].isWhitespace()) from++
+            while (to > from && text[to - 1].isWhitespace()) to--
+            if (from == to) return@mapNotNull null
+            text.substring(from, to) to spans.mapNotNull { span ->
+                val spanStart = span.start.coerceIn(from, to)
+                val spanEnd = span.end.coerceIn(from, to)
+                if (spanEnd > spanStart) span.copy(start = spanStart - from, end = spanEnd - from) else null
+            }
         }
     }
 }

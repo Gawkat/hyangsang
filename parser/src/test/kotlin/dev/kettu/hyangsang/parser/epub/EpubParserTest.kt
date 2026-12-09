@@ -489,6 +489,37 @@ class EpubParserTest {
         })
     }
 
+    @Test
+    fun splitsAChapterWrittenAsOneParagraph() {
+        // Lines separated only by <br/>, which make one paragraph three times the limit
+        val line = "가".repeat(999)
+        val lines = EpubParser.MAX_CHAPTER_CHARS * 3 / 1_000
+        val body = "<div><b>시작</b> " + (1..lines).joinToString("<br/>") { line } + "</div>"
+        val book = book(TestEpub().nav("one.xhtml" to "긴 장").chapter("one.xhtml", body))
+        assertTrue(book.chapters.size >= 3)
+        assertTrue(book.chapters.all { chapter ->
+            chapter.blocks.sumOf { (it as? ContentBlock.Text)?.text?.length ?: 0 } in 1..EpubParser.MAX_CHAPTER_CHARS
+        })
+        val texts = book.chapters.flatMap { texts(it) }
+        // Cut at line breaks, so no line is split and none is lost
+        assertEquals(lines, texts.sumOf { text -> text.lines().count { it.endsWith(line) } })
+        val first = book.chapters.first().blocks.first() as ContentBlock.Text
+        assertEquals(listOf(ContentSpan(0, 2, SpanType.BOLD)), first.spans)
+    }
+
+    @Test
+    fun keepsShortNotesToThemselves() {
+        val chapter = book(
+            TestEpub().chapter(
+                "one.xhtml",
+                """<p>앞의 책<a href="#n1">1</a>.</p>
+                <div class="notes"><p id="n1">1) 同上</p><p id="n2">2) 다른 주석이다.</p></div>"""
+            )
+        ).chapters.single()
+        val text = chapter.blocks.first() as ContentBlock.Text
+        assertEquals(listOf(ContentSpan(4, 7, SpanType.NOTE, "1) 同上")), text.spans)
+    }
+
     private fun encryption(algorithm: String, uri: String) =
         """<?xml version="1.0"?>
         <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
