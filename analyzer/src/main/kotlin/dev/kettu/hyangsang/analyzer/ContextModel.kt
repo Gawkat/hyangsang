@@ -26,19 +26,20 @@ class ContextModel(
     init {
         for (line in lines) {
             val cols = line.split('\t')
-            if (cols.size != 4) continue
-            tables.getOrPut(cols[0]) { HashMap() }.getOrPut(cols[1]) { HashMap() }.merge(cols[2], cols[3].toInt(), Int::plus)
+            val count = cols.getOrNull(3)?.toIntOrNull()
+            if (cols.size != 4 || count == null) continue
+            tables.getOrPut(cols[0]) { HashMap() }.getOrPut(cols[1]) { HashMap() }.merge(cols[2], count, Int::plus)
         }
         endingTotal = tables["ending"]?.get("-")?.values?.sum() ?: 0
     }
 
     /**
      * Cost of [analysis] of a word written [surface], after a word ending in [previous], which
-     * is null when not known.
+     * is null when not known. [cls] is the class of its content word, if known better than
+     * [Analysis.contentClass] has it.
      */
-    fun cost(previous: String?, surface: String, analysis: Analysis): Float {
+    fun cost(previous: String?, surface: String, analysis: Analysis, cls: String = analysis.contentClass): Float {
         var cost = 0f
-        val cls = analysis.contentClass
         previous?.let { tables["prev"]?.get(it) }?.let { cost -= previousWeight * logShare(it, cls, CLASSES.size) }
         tables["surface"]?.get(surface)?.takeIf { it.values.sum() >= MIN_SURFACE_COUNT }?.let {
             cost -= surfaceWeight * logShare(it, cls, CLASSES.size)

@@ -172,6 +172,17 @@ class LookupAnalyzerTest {
     }
 
     @Test
+    fun `a word that only starts like a bound noun doesn't favor a modifier form`() {
+        val analyzer = LookupAnalyzer(Lexicon(DICTIONARY + listOf(word("나다", "Verb"), word("바로", "Adverb"))))
+        // 지금 and 바로 aren't 지 and 바 with particles
+        assertEquals("나 + 는", best("나는", next = "지금", analyzer = analyzer))
+        assertEquals("나 + 는", best("나는", next = "바로", analyzer = analyzer))
+        // But a bound noun with particles or the copula is
+        assertEquals("ETM", analyzer.analyze("할", next = "수도").first().lastClass)
+        assertEquals("ETM", analyzer.analyze("할", next = "것입니다").first().lastClass)
+    }
+
+    @Test
     fun `a bound noun after a word outweighs the counts`() {
         // 산 alone is far more often the noun
         val lexicon = Lexicon(DICTIONARY + word("산", "Noun"))
@@ -262,6 +273,30 @@ class LookupAnalyzerTest {
         assertEquals("누구 + 이다 + -ㄴ가", best("누군가", analyzer = analyzer))
         // Only with an ending of its own, not a modifier ending followed by a particle
         assertTrue(analyzer.analyze("아메리칸은").first().morphemes.none { it.tag == Tag.COPULA })
+    }
+
+    @Test
+    fun `grammar patterns that end in a pre-final ending keep its hyphen`() {
+        val lexicon = Lexicon(DICTIONARY + DictionaryRow("-어야겠-", null, null, "문법‧표현"))
+        assertEquals("지다 + -어야겠- + -다", best("져야겠다", analyzer = LookupAnalyzer(lexicon)))
+    }
+
+    @Test
+    fun `predicates with tags of the same cost always get the same one`() {
+        val lexicon = Lexicon(DICTIONARY + listOf(word("하다", "Auxiliary Verb"), word("-하다", "Affix")))
+        // 하다 is a verb and an auxiliary verb, both basic
+        val morphemes = LookupAnalyzer(lexicon).analyze("행복했다").first { it.morphemes.first().form == "행복" }.morphemes
+        assertEquals("하" to Tag.VERB, morphemes[1].form to morphemes[1].tag)
+    }
+
+    @Test
+    fun `a noun and 하 that make an adjective are an adjective for the counts`() {
+        val lexicon = Lexicon(DICTIONARY + listOf(word("행복하다", "Adjective"), word("-하다", "Affix")))
+
+        fun nounReadingCost(cls: String) = LookupAnalyzer(lexicon, ContextModel(sequenceOf("surface	행복한	$cls	10")))
+            .analyze("행복한", limit = 10)
+            .first { it.morphemes.first().form == "행복" && it.morphemes[1].form == "하" }.cost
+        assertTrue(nounReadingCost("A") < nounReadingCost("V"))
     }
 
     @Test
