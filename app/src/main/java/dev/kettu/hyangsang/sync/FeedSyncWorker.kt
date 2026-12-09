@@ -27,7 +27,9 @@ class FeedSyncWorker(
         val prefs = container.userPreferencesRepository
         container.articleRepository.pruneStorage(
             prefs.articleRetentionFlow.first(),
-            prefs.contentRetentionFlow.first()
+            prefs.contentRetentionFlow.first(),
+            // The app may be open, with an unsaved import still waiting to be undone
+            includeImports = false
         )
         return Result.success()
     }

@@ -171,9 +171,14 @@ class ArticleRepository(private val articleDao: ArticleDao) {
     }
 
     // Removes old unsaved articles, then the downloaded text of ones not opened for a while.
-    // Saved articles are never touched
-    suspend fun pruneStorage(articleRetention: ArticleRetention, contentRetention: ContentRetention) {
-        articleDao.deleteUnsavedImports()
+    // Saved articles are never touched. Unsaved imports are only removed when [includeImports]:
+    // a background run could take one whose unsave the user is about to undo
+    suspend fun pruneStorage(
+        articleRetention: ArticleRetention,
+        contentRetention: ContentRetention,
+        includeImports: Boolean = true
+    ) {
+        if (includeImports) articleDao.deleteUnsavedImports()
         articleRetention.days?.let { articleDao.deleteUnsavedOlderThan(cutoff(it)) }
         contentRetention.days?.let { articleDao.clearContentNotOpenedSince(cutoff(it)) }
     }
