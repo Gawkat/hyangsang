@@ -11,7 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,15 +35,29 @@ fun SearchField(
 ) {
     val focusManager = LocalFocusManager.current
     val state = rememberTextFieldState(query)
-    val currentQuery by rememberUpdatedState(query)
     val currentOnQueryChange by rememberUpdatedState(onQueryChange)
+    // The query comes back one recomposition later, by when more may have been typed. A query
+    // the field reported is only catching up, so the field is set only to one changed elsewhere
+    val reported = remember { ArrayDeque<String>() }
+    var lastText by remember { mutableStateOf(query) }
     // Follows the query when it changes elsewhere, such as by the clear button
     LaunchedEffect(query) {
-        if (state.text.toString() != query) state.setTextAndPlaceCursorAtEnd(query)
+        val caughtUp = reported.indexOf(query)
+        if (caughtUp >= 0) {
+            repeat(caughtUp + 1) { reported.removeFirst() }
+        } else {
+            reported.clear()
+            lastText = query
+            if (state.text.toString() != query) state.setTextAndPlaceCursorAtEnd(query)
+        }
     }
     LaunchedEffect(state) {
         snapshotFlow { state.text.toString() }.collect {
-            if (it != currentQuery) currentOnQueryChange(it)
+            if (it != lastText) {
+                lastText = it
+                reported.addLast(it)
+                currentOnQueryChange(it)
+            }
         }
     }
     BasicTextField(
