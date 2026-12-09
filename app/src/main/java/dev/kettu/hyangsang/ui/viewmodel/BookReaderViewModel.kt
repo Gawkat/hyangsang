@@ -12,6 +12,8 @@ import dev.kettu.hyangsang.data.local.entity.ChapterInfo
 import dev.kettu.hyangsang.data.repository.BookRepository
 import dev.kettu.hyangsang.data.repository.charCount
 import dev.kettu.hyangsang.parser.epub.EpubParser
+import dev.kettu.hyangsang.ui.library.isFinished
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 
 /** A chapter open in the reader, and the block to show first. */
@@ -46,19 +50,31 @@ class BookReaderViewModel(
     // Once the end of the book shows, it counts as read, wherever the list rests after that
     private var reachedEnd = false
 
+    // Saves wait for the ones before them, so a quick scroll can't store an older position last
+    private val saveMutex = Mutex()
+
     init {
         viewModelScope.launch {
             var current = bookRepository.getBook(bookId).first() ?: return@launch
             if (current.parserVersion < EpubParser.VERSION) {
                 _updating.value = true
-                bookRepository.reparse(current)
+                try {
+                    bookRepository.reparse(current)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // The book opens as it was, and is tried again the next time
+                    e.printStackTrace()
+                } finally {
+                    _updating.value = false
+                }
                 current = bookRepository.getBook(bookId).first() ?: return@launch
-                _updating.value = false
             }
             if (startChapter != null) {
                 open(startChapter, 0)
             } else {
-                open(current.chapterIndex, current.blockIndex)
+                // A finished book opens at its end without losing its place as read
+                open(current.chapterIndex, current.blockIndex, atEnd = current.isFinished)
             }
         }
     }
@@ -70,12 +86,12 @@ class BookReaderViewModel(
         viewModelScope.launch { open(index, 0) }
     }
 
-    private suspend fun open(index: Int, block: Int) {
+    private suspend fun open(index: Int, block: Int, atEnd: Boolean = false) {
         val chapter = bookRepository.getChapter(bookId, index)
             ?: bookRepository.getChapter(bookId, 0)
             ?: return
         val startBlock = if (chapter.chapterIndex == index) block.coerceIn(0, maxOf(0, chapter.content.lastIndex)) else 0
-        reachedEnd = false
+        reachedEnd = atEnd && chapter.chapterIndex == index
         _openChapter.value = OpenChapter(chapter, startBlock)
         savePosition(chapter, startBlock)
     }
@@ -93,7 +109,7 @@ class BookReaderViewModel(
         viewModelScope.launch { savePosition(chapter, chapter.content.size) }
     }
 
-    private suspend fun savePosition(chapter: BookChapter, blockIndex: Int) {
+    private suspend fun savePosition(chapter: BookChapter, blockIndex: Int) = saveMutex.withLock {
         val totalChars = book.value?.totalChars ?: bookRepository.getBook(bookId).first()?.totalChars ?: 0
         val progress = if (reachedEnd) {
             totalChars

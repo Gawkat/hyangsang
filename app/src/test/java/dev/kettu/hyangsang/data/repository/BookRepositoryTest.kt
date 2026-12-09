@@ -161,6 +161,23 @@ class BookRepositoryTest {
     }
 
     @Test
+    fun aFinishedBookStaysFinishedWhenParsedAgain() = runBlocking {
+        repository.commit(prepare(epub()) as BookImport.Ready, "")
+        time += 1_000
+        repository.setRead(dao.books.value.single(), read = true)
+        // As if an older parser had found less text, so the new parse has more after the position
+        val read = dao.books.value.single()
+        dao.updateBook(read.copy(parserVersion = 1, totalChars = 10, progressChars = 10))
+
+        repository.reparse(dao.books.value.single())
+        val updated = dao.books.value.single()
+        assertEquals(1, updated.chapterIndex)
+        assertEquals(dao.chapters.last().content.size, updated.blockIndex)
+        assertEquals(17, updated.progressChars)
+        assertEquals(1f, updated.progress)
+    }
+
+    @Test
     fun keepsABookThatCanNoLongerBeParsed() = runBlocking {
         repository.commit(prepare(epub()) as BookImport.Ready, "")
         val book = dao.books.value.single()
