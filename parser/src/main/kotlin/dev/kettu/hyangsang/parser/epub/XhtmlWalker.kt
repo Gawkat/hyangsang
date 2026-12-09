@@ -39,7 +39,8 @@ private val NOTE_MARKER = Regex("""^[\[(]?[0-9*†‡]{1,3}[)\]]?$""")
 // Note text beyond this is cut, since the sheet that shows it isn't meant for whole pages
 private const val MAX_NOTE_LENGTH = 2_000
 
-// An element with less text than this, such as an empty anchor, is only where its note starts
+// An element outside the blocks notes are in with less text than this, such as an empty anchor
+// or the note's number, is only where its note starts
 private const val MIN_NOTE_ELEMENT_TEXT = 8
 
 private val NOTE_CONTAINERS = setOf("aside", "dd", "div", "li", "p", "section", "td")
@@ -170,17 +171,27 @@ internal class XhtmlWalker(
         }
 
         val elements = body.descendants(null)
-        val raised = elements.filter { element ->
+        // Blocks that could be notes, by the first character of their text, read once rather
+        // than for each number, since books can have thousands of raised numbers
+        val candidates = elements.withIndex()
+            .filter { (_, element) -> element.localName() in NOTE_CONTAINERS && !element.hasBlocks() }
+            .mapNotNull { (index, element) ->
+                val text = element.text().trim().trimStart('[', '(')
+                text.firstOrNull()?.let { NoteCandidate(index, element, text) }
+            }
+            .groupBy { it.text.first() }
+        val raised = elements.withIndex().filter { (_, element) ->
             isRaisedNumber(element) &&
                 element.parents().none { parent -> parent.types().any { it in NOTE_TYPES || it in NOTE_LIST_TYPES } }
         }
         val replaced = mutableSetOf<Element>()
-        for (number in raised) {
+        for ((index, number) in raised) {
             // A number inside another one, or at the start of a note already found
             if (number.parents().any { it in replaced || it in numberedNotes }) continue
             val core = number.text().trim().trim('[', ']', '(', ')')
-            val note = elements.drop(elements.indexOf(number) + 1)
-                .firstOrNull { isNumberedNote(it, core, number) }
+            val note = candidates[core.firstOrNull()].orEmpty()
+                .firstOrNull { it.index > index && isNumberedNote(it, core, number) }
+                ?.element
                 ?: continue
             val text = noteText(note) ?: continue
             numberedNotes.add(note)
@@ -189,10 +200,14 @@ internal class XhtmlWalker(
         }
     }
 
-    // Whether element is a block that starts with the number and is smaller than the text at marker
-    private fun isNumberedNote(element: Element, number: String, marker: Element): Boolean {
-        if (element.localName() !in NOTE_CONTAINERS || element.hasBlocks() || element in numberedNotes) return false
-        val text = element.text().trim().trimStart('[', '(')
+    // A block without blocks inside, and its text without the bracket a number can start with
+    private class NoteCandidate(val index: Int, val element: Element, val text: String)
+
+    // Whether the candidate starts with the number and is smaller than the text at marker
+    private fun isNumberedNote(candidate: NoteCandidate, number: String, marker: Element): Boolean {
+        val element = candidate.element
+        if (element in numberedNotes) return false
+        val text = candidate.text
         // Not the 2 of 2016
         if (!text.startsWith(number) || text.getOrNull(number.length)?.isDigit() == true) return false
         val rest = text.substring(number.length).trimStart(')', ']', '.').trim()
@@ -206,10 +221,13 @@ internal class XhtmlWalker(
         return size != null && size < 1f
     }
 
-    // The text of the note at target: the element itself, or the block around an anchor
+    // The text of the note at target: the element itself, or the block around an anchor. A block
+    // with text is the note however short, as 同上 can be
     private fun noteText(target: Element): String? {
         var element = target
-        while (element.text().trim().length < MIN_NOTE_ELEMENT_TEXT) {
+        while (element.text().isBlank() ||
+            (element.localName() !in NOTE_CONTAINERS && element.text().trim().length < MIN_NOTE_ELEMENT_TEXT)
+        ) {
             element = element.parents().firstOrNull { it.localName() in NOTE_CONTAINERS } ?: break
         }
         val text = element.text().replace("↩", "").trim()
