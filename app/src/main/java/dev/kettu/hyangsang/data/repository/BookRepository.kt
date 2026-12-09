@@ -177,19 +177,30 @@ class BookRepository(
             return@withContext false
         }
         val chapters = chapters(parsed)
-        val chapterIndex = book.chapterIndex.coerceAtMost(chapters.lastIndex)
+        val totalChars = chapters.sumOf { it.charCount }
+        // A book read to the end stays read, however its last chapter changed
+        val finished = book.lastReadDate != null && book.progress >= 1f
+        val chapterIndex = if (finished) chapters.lastIndex else book.chapterIndex.coerceAtMost(chapters.lastIndex)
         // Blocks can come and go, so the reader stays as many characters into the chapter
         val oldChapter = bookDao.getChapter(book.id, book.chapterIndex)
         val charsIntoChapter = book.progressChars - (oldChapter?.charsBefore ?: book.progressChars)
         val chapter = chapters[chapterIndex]
-        val blockIndex = if (chapterIndex == book.chapterIndex) blockAt(chapter, charsIntoChapter) else 0
+        val blockIndex = when {
+            finished -> chapter.content.size
+            chapterIndex == book.chapterIndex -> blockAt(chapter, charsIntoChapter)
+            else -> 0
+        }
         val updated = book.copy(
             coverFile = parsed.cover,
             chapterIndex = chapterIndex,
             blockIndex = blockIndex,
-            progressChars = chapter.charsBefore + chapter.content.take(blockIndex).sumOf { it.charCount() },
+            progressChars = if (finished) {
+                totalChars
+            } else {
+                chapter.charsBefore + chapter.content.take(blockIndex).sumOf { it.charCount() }
+            },
             chapterCount = chapters.size,
-            totalChars = chapters.sumOf { it.charCount },
+            totalChars = totalChars,
             wordCount = chapters.sumOf { it.wordCount },
             parserVersion = EpubParser.VERSION
         )
