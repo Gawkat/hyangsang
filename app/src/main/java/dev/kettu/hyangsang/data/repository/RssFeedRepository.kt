@@ -114,6 +114,7 @@ class RssFeedRepository(
         try {
             val response = rssService.getRssFeed(url)
             if (!response.isSuccessful) {
+                response.errorBody()?.close()
                 return@withContext FeedCheckResult.Invalid(
                     FeedCheckError.HTTP_ERROR,
                     response.code()
@@ -261,6 +262,7 @@ class RssFeedRepository(
                     rssFeedDao.markSyncSucceeded(feed.id, attemptTime)
                     newCount
                 } else {
+                    response.errorBody()?.close()
                     rssFeedDao.markSyncFailed(
                         feed.id,
                         attemptTime,
