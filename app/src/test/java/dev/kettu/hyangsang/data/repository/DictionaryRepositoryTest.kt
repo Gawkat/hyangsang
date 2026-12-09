@@ -168,6 +168,11 @@ class DictionaryRepositoryTest {
             createEntry("가다", "Verb", level = "Beginner")
         )
         assertEquals(listOf("공부하다", "공부", "-면서"), lookUpIn("공부하면서", dictionary))
+        // A particle after an ending follows it
+        assertEquals(
+            listOf("공부하다", "공부", "-면서", "도"),
+            lookUpIn("공부하면서도", dictionary + createEntry("도", "Particle"))
+        )
         assertEquals(listOf("하다", "-겠-", "-습니다"), lookUpIn("하겠습니다", dictionary))
         // The most basic endings aren't shown
         assertEquals(listOf("하다"), lookUpIn("했다", dictionary))

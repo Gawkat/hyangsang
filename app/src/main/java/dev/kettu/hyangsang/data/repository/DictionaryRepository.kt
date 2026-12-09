@@ -54,7 +54,9 @@ class DictionaryRepository(
         val hanjaTerms: List<String> = emptyList(),
         val titledHanja: Set<String> = emptySet(),
         val standaloneHanja: Set<String> = emptySet(),
-        val weekdayHanja: Set<String> = emptySet()
+        val weekdayHanja: Set<String> = emptySet(),
+        // The particles and endings among the terms, in the order they're in the word
+        val grammarOrder: List<String> = emptyList()
     )
 
     /** The words around a tapped word in its sentence, when known. */
@@ -85,6 +87,7 @@ class DictionaryRepository(
         val titledHanja = mutableSetOf<String>()
         val standaloneHanja = mutableSetOf<String>()
         val weekdayHanja = mutableSetOf<String>()
+        val grammarOrder = mutableListOf<String>()
         // Every segment but the first follows a hanja run, hanjaRuns[index - 1]
         val segments = word.split(Hanja.RUN)
         segments.forEachIndexed { index, segment ->
@@ -104,11 +107,15 @@ class DictionaryRepository(
             }
             when {
                 text.isEmpty() -> Unit
-                index > 0 && text in PARTICLES -> terms.putIfAbsent(text, Tag.PARTICLE)
+                index > 0 && text in PARTICLES -> {
+                    terms.putIfAbsent(text, Tag.PARTICLE)
+                    grammarOrder += text
+                }
                 else -> {
                     val part = getHangulSearchTerms(text)
                     if (index == 0) leadingNoun = part.leadingNoun
                     parts += part
+                    grammarOrder += part.grammarOrder
                 }
             }
         }
@@ -125,7 +132,8 @@ class DictionaryRepository(
             hanjaTerms = hanjaTerms.toList(),
             titledHanja = titledHanja,
             standaloneHanja = standaloneHanja,
-            weekdayHanja = weekdayHanja
+            weekdayHanja = weekdayHanja,
+            grammarOrder = grammarOrder.distinct()
         )
     }
 
@@ -178,7 +186,8 @@ class DictionaryRepository(
     private fun getHangulSearchTerms(word: String, neighbors: Neighbors = Neighbors()): SearchTerms {
         // The words around it, for the analyzer's context
         val context = listOfNotNull(neighbors.previous, word, neighbors.next).takeIf { it.size > 1 }?.joinToString(" ")
-        val (endings, tokens) = analyzer.value.tokenize(word, context).partition { it.tag == Tag.ENDING }
+        val analyzed = analyzer.value.tokenize(word, context)
+        val (endings, tokens) = analyzed.partition { it.tag == Tag.ENDING }
         val terms = LinkedHashMap<String, Tag?>()
         val compounds = mutableListOf<String>()
         val splitParts = mutableSetOf<String>()
@@ -285,7 +294,14 @@ class DictionaryRepository(
             affixFallbacks = affixFallbacks,
             counters = counters,
             numberWordCounters = numberWordCounters,
-            leadingNoun = tokens.firstOrNull()?.takeIf { it.tag.isNominal }?.text
+            leadingNoun = tokens.firstOrNull()?.takeIf { it.tag.isNominal }?.text,
+            grammarOrder = analyzed.mapNotNull { token ->
+                when (token.tag) {
+                    Tag.PARTICLE -> token.stem ?: token.text
+                    Tag.ENDING -> token.stem
+                    else -> null
+                }
+            }.distinct()
         )
     }
 
@@ -423,6 +439,7 @@ class DictionaryRepository(
             .flatMapLatest { lookup ->
                 val terms = lookup.searchTerms.terms
                 val hanjaTerms = lookup.searchTerms.hanjaTerms
+                val grammarOrder = lookup.searchTerms.grammarOrder
                 val originEntries = if (hanjaTerms.isEmpty()) {
                     flowOf(emptyList())
                 } else {
@@ -495,7 +512,7 @@ class DictionaryRepository(
                             }.thenByDescending {
                                 if (terms[it.first] in GRAMMAR_TAGS) 0 else it.first.length
                             }.thenBy {
-                                if (terms[it.first] in GRAMMAR_TAGS) terms.keys.indexOf(it.first) else 0
+                                if (terms[it.first] in GRAMMAR_TAGS) grammarOrder.indexOf(it.first) else 0
                             }
                         )
                         .toMap()
