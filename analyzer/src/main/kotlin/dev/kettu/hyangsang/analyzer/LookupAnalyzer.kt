@@ -26,14 +26,23 @@ enum class Tag(val isContent: Boolean = false, val isPredicate: Boolean = false)
  *   (했 -> 하 + 였) both span it.
  * @param parts for endings the dictionary has as one entry but that are several endings (-었던),
  *   those endings
+ * @param prefinal for endings, whether it's a pre-final ending (-었-, -어야겠-), which needs an
+ *   ending after it
  */
-data class Morpheme(val form: String, val tag: Tag, val start: Int, val end: Int, val parts: List<String> = listOf(form)) {
+data class Morpheme(
+    val form: String,
+    val tag: Tag,
+    val start: Int,
+    val end: Int,
+    val parts: List<String> = listOf(form),
+    val prefinal: Boolean = false
+) {
     /** The dictionary headword: 공부하다, -면서, 는, 외-, -군 */
     val headword: String
         get() = when (tag) {
             Tag.VERB, Tag.ADJECTIVE, Tag.AUX_VERB, Tag.AUX_ADJECTIVE, Tag.COPULA -> form + "다"
             Tag.PREDICATE_SUFFIX -> "-" + form + "다"
-            Tag.ENDING -> if (form in Lexicon.PREFINALS) "-$form-" else "-$form"
+            Tag.ENDING -> if (prefinal) "-$form-" else "-$form"
             Tag.PREFIX -> "$form-"
             Tag.SUFFIX -> "-$form"
             else -> form
@@ -149,16 +158,59 @@ class LookupAnalyzer(private val lexicon: Lexicon, private val context: ContextM
         val previousClass = previous?.let { analyzeAlone(it, 1).firstOrNull()?.lastClass }
         val surface = word.trim { !it.isLetterOrDigit() }
         val beforeBoundNoun = next != null && word.lastOrNull()?.isLetterOrDigit() == true &&
-            next.trim { !it.isLetterOrDigit() }.let { n -> BOUND_NOUNS.any { n.startsWith(it) } }
+            isBoundNounWord(next.trim { !it.isLetterOrDigit() })
         return candidates
             .map { a ->
                 var cost = a.cost
-                if (context != null) cost += context.cost(previousClass, surface, a)
+                if (context != null) cost += context.cost(previousClass, surface, a, contentClass(a))
                 if (beforeBoundNoun && a.lastClass == "ETM") cost -= BOUND_NOUN_BONUS
                 Analysis(a.morphemes, cost)
             }
             .sortedBy { it.cost }
             .take(limit)
+    }
+
+    /**
+     * Whether [word] is a bound noun that follows a predicate's modifier form, on its own or with
+     * particles or the copula (수, 수도, 것이다, 거라고), rather than a word that starts like one
+     * (지금, 수많은, 바로).
+     */
+    private fun isBoundNounWord(word: String): Boolean {
+        if (word in lexicon.adverbs) return false
+        return BOUND_NOUNS.any { noun -> word.startsWith(noun) && isNominalTail(word.substring(noun.length), noun) }
+    }
+
+    /** Whether [tail] is what can follow [noun] in a word: nothing, one or two particles, or the copula. */
+    private fun isNominalTail(tail: String, noun: String): Boolean {
+        if (tail.isEmpty() || tail in lexicon.particles) return true
+        if ((1 until tail.length).any { tail.substring(0, it) in lexicon.particles && tail.substring(it) in lexicon.particles }) return true
+        val first = tail[0]
+        val copulaEnding = when {
+            // 것이다, 것입니다
+            first == '이' -> tail.drop(1)
+            Hangul.isSyllable(first) && Hangul.withFinal(first, 0) == '이' ->
+                Hangul.JAMO_FINALS[Hangul.final(first)]?.let { it + tail.drop(1) } ?: return false
+            // Dropped after a vowel: 거다, 거라고
+            !Hangul.endsInConsonant(noun) -> tail
+            else -> return false
+        }
+        return copulaEnding in lexicon.endings
+    }
+
+    /**
+     * The class of [analysis]'s content word for the context, which for a noun and a light verb
+     * (행복 + 하) is that of the predicate they make, when the dictionary has it as an adjective.
+     */
+    private fun contentClass(analysis: Analysis): String {
+        val cls = analysis.contentClass
+        if (cls != "V") return cls
+        val morphemes = analysis.morphemes
+        val i = morphemes.indexOfFirst { it.tag.isContent }
+        val noun = morphemes[i]
+        val next = morphemes.getOrNull(i + 1) ?: return cls
+        if (!noun.tag.isNominal || !next.tag.isPredicate) return cls
+        val tags = lexicon.predicates[noun.form + next.form] ?: return cls
+        return if (Tag.ADJECTIVE in tags && Tag.VERB !in tags) "A" else cls
     }
 
     // Recent analyses, as a lookup analyzes the words around the tapped one too
@@ -466,7 +518,8 @@ class LookupAnalyzer(private val lexicon: Lexicon, private val context: ContextM
         private fun unknown(rest: Rest, cost: Float) {
             for (j in rest.text.length downTo 1) {
                 val nextCost = cost + UNKNOWN_BASE + UNKNOWN_PER_SYLLABLE * j
-                if (pruned(nextCost)) continue
+                // nominalTail counts the step
+                if (nextCost > best + MARGIN) continue
                 val w = rest.text.substring(0, j)
                 with(Morpheme(w, Tag.UNKNOWN, rest.start, rest.start + j)) {
                     nominalTail(rest.drop(j), w, nextCost, allowCompound = false)
@@ -721,7 +774,7 @@ class LookupAnalyzer(private val lexicon: Lexicon, private val context: ContextM
                 if (mismatch >= HARD) continue
                 val nextCost = cost + GRAMMATICAL + mismatch
                 val after = rest.drop(k)
-                with(Morpheme(f, Tag.ENDING, rest.start, rest.start + k, ending.parts)) {
+                with(Morpheme(f, Tag.ENDING, rest.start, rest.start + k, ending.parts, ending.prefinal)) {
                     if (order != null) {
                         endings(after, f, nextCost, order)
                     } else if (after.isEmpty) {
@@ -755,7 +808,7 @@ class LookupAnalyzer(private val lexicon: Lexicon, private val context: ContextM
                 val form = if (isEu) "으시" else "시"
                 val mismatch = endingMismatch(form, previous)
                 if (replaced != null && mismatch < HARD) {
-                    with(Morpheme(form, Tag.ENDING, rest.start, siRest.start + 1)) {
+                    with(Morpheme(form, Tag.ENDING, rest.start, siRest.start + 1, prefinal = true)) {
                         endings(replaced, "시", cost + GRAMMATICAL + mismatch, 1)
                     }
                 }

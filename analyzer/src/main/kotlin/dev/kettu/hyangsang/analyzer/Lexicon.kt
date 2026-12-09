@@ -1,5 +1,7 @@
 package dev.kettu.hyangsang.analyzer
 
+import java.util.EnumMap
+
 /** A dictionary entry as the bundled dictionary has it. */
 class DictionaryRow(val word: String, val partOfSpeech: String?, val vocabularyLevel: String?, val lexicalUnit: String?)
 
@@ -17,7 +19,10 @@ class Lexicon(rows: Iterable<DictionaryRow>) {
     /** Words that are bound nouns in one of their entries, such as counters (명, 대), with that entry's cost. */
     internal val boundNouns = HashMap<String, Float>()
 
-    /** Verb and adjective stems (공부하 for 공부하다), with each tag they have and its cost. */
+    /**
+     * Verb and adjective stems (공부하 for 공부하다), with each tag they have and its cost. The tags
+     * are in their order, so ties between them always go the same way.
+     */
     internal val predicates = HashMap<String, MutableMap<Tag, Float>>()
     internal val adverbs = HashMap<String, Float>()
     internal val determiners = HashMap<String, Float>()
@@ -74,7 +79,7 @@ class Lexicon(rows: Iterable<DictionaryRow>) {
                             "Auxiliary Verb" -> Tag.AUX_VERB
                             else -> Tag.AUX_ADJECTIVE
                         }
-                        predicates.getOrPut(word.dropLast(1)) { HashMap() }.merge(tag, cost, ::minOf)
+                        predicates.getOrPut(word.dropLast(1)) { EnumMap(Tag::class.java) }.merge(tag, cost, ::minOf)
                     }
                     "Adverb" -> adverbs.merge(word, cost, ::minOf)
                     "Determiner" -> determiners.merge(word, cost, ::minOf)
