@@ -22,6 +22,10 @@ private const val SENTENCE_PREFIX_LETTERS = 20
 
 private const val MIN_DUPLICATE_LENGTH = 30
 
+// How much of the text after leftover markup is looked for in the page, to tell it from text that
+// only looks like markup
+private const val LEFTOVER_CONTEXT = 10
+
 // A tag before the title, as in "[속보]청해부대 임무 해역 확대"
 private val titleTag = Regex("""^\s*\[[^\]]+]\s*""")
 
@@ -74,8 +78,24 @@ fun leadFound(
                 .map { it.take(SENTENCE_PREFIX_LETTERS) }
         }
         .filter { it.length >= MIN_SENTENCE_LETTERS && (page == null || it in page) }
-    if (sentences.isEmpty()) return null
+    if (sentences.isEmpty()) return if (isWholeText(blocks, leads, titleLetters, page)) true else null
     return sentences.any { it in body }
+}
+
+// Whether a lead too short for a sentence is the whole text, as in posts of a print edition's
+// pages as pictures, whose only text and description is the issue number, "어린이 경제신문 1380호"
+private fun isWholeText(
+    blocks: List<ContentBlock>,
+    leads: List<String>,
+    titleLetters: String?,
+    page: String?
+): Boolean {
+    val text = blocks.filter { it is ContentBlock.Text || it is ContentBlock.Heading }
+        .joinToString("") { it.plainText() }.lettersOnly()
+    return text.isNotEmpty() && leads.any {
+        val letters = it.lettersOnly()
+        letters == text && letters != titleLetters && (page == null || letters in page)
+    }
 }
 
 /**
@@ -84,7 +104,8 @@ fun leadFound(
  * pictures, and when it's not the title without its tag, as breaking news can be only its
  * headline at first, "[속보]…". A repeated paragraph is only a problem when it's repeated more
  * often than in the [pageText], the text of the whole page before parsing, as some guides repeat
- * steps.
+ * steps. Markup is only a problem when it's not in the [pageText], as text can show something like
+ * markup, "<AI 특별기고는 2면에>".
  */
 fun contentProblems(
     blocks: List<ContentBlock>,
@@ -100,11 +121,18 @@ fun contentProblems(
         problems.add("only $hangul Hangul letters in the body")
     }
 
+    val page = pageText?.singleSpaced()
     for (block in blocks) {
         val text = block.plainText()
-        leftoverPatterns.firstOrNull { it.containsMatchIn(text) }?.let { pattern ->
-            problems.add("markup or script left in the text: \"${pattern.find(text)!!.value.trim()}\" in ${block.excerpt()}")
-        }
+        leftoverPatterns.asSequence()
+            .flatMap { it.findAll(text) }
+            .firstOrNull { match ->
+                val shown = text.substring(match.range.first, minOf(text.length, match.range.last + 1 + LEFTOVER_CONTEXT))
+                page == null || shown.singleSpaced() !in page
+            }
+            ?.let { match ->
+                problems.add("markup or script left in the text: \"${match.value.trim()}\" in ${block.excerpt()}")
+            }
     }
     for (block in bodyBlocks) {
         boilerplatePatterns.firstOrNull { it.containsMatchIn(block.plainText()) }?.let {
@@ -112,7 +140,6 @@ fun contentProblems(
         }
     }
 
-    val page = pageText?.singleSpaced()
     bodyBlocks.filterIsInstance<ContentBlock.Text>()
         .map { it.text.singleSpaced() }
         .filter { it.length >= MIN_DUPLICATE_LENGTH }
@@ -172,7 +199,8 @@ private fun ContentBlock.excerpt(): String = excerpt(plainText())
 private fun excerpt(text: String): String =
     "\"" + text.replace(Regex("""\s+"""), " ").let { if (it.length > 60) it.take(60) + "…" else it } + "\""
 
-private fun String.singleSpaced(): String = replace(Regex("""\s+"""), " ").trim()
+// Non-breaking spaces too, which parsers may turn into spaces
+private fun String.singleSpaced(): String = replace(Regex("""[\s\u00A0]+"""), " ").trim()
 
 // Letters and digits only, so differences in spacing and punctuation don't matter
 private fun String.lettersOnly(): String = filter { it.isLetterOrDigit() }

@@ -47,6 +47,20 @@ class ChecksTest {
     }
 
     @Test
+    fun `text the page shows that looks like markup is fine`() {
+        val text = "유아는 놀이로 AI의 기본 개념을 익힌다.<AI 특별기고는 2면에> "
+        val blocks = article + ContentBlock.Text(text)
+        val pageText = "메뉴 $paragraph 유아는 놀이로 AI의 기본 개념을 익힌다.<AI 특별기고는 2면에> 구독하기"
+        assertEquals(emptyList<String>(), contentProblems(blocks, null, pageText = pageText))
+        // Without the page to compare with, it's taken for markup
+        assertTrue(contentProblems(blocks, null).single().startsWith("markup or script left"))
+        // Markup the page doesn't show is a problem even after text that looks like markup
+        val leftover = ContentBlock.Text("$text 남은 <span class=\"ad\"> 태그")
+        val problems = contentProblems(article + leftover, null, pageText = pageText)
+        assertTrue(problems.single().startsWith("markup or script left in the text: \"<span\""))
+    }
+
+    @Test
     fun `the word for copyright holder in the text isn't a copyright note`() {
         val blocks = article + ContentBlock.Text("“인공지능(AI)이 저작권자의 허락 없이 콘텐츠를 사용해선 안 된다.”")
         assertEquals(emptyList<String>(), contentProblems(blocks, null))
@@ -125,6 +139,23 @@ class ChecksTest {
     fun `a lead that's the title isn't looked for`() {
         val title = "[속보]청해부대 임무 해역 오만 남쪽까지 확대…초계기 추가 투입"
         assertEquals(null, leadFound(article, listOf(title), title = title))
+    }
+
+    @Test
+    fun `a short lead that's the whole text is found`() {
+        // A print edition's pages as pictures, with only the issue number as text
+        val blocks = listOf(
+            ContentBlock.Image("https://example.com/page1.jpg"),
+            ContentBlock.Divider,
+            ContentBlock.Text("어린이 경제신문 1380호"),
+            ContentBlock.Footer("저작권자 © 어린이경제신문")
+        )
+        val lead = "어린이 경제신문 1380호"
+        assertEquals(true, leadFound(blocks, listOf(lead), pageText = "메뉴 어린이 경제신문 1380호 구독하기"))
+        assertEquals(emptyList<String>(), contentProblems(blocks, null, leadFound = true))
+        // Not when it's only part of the text, or the page doesn't show it
+        assertEquals(null, leadFound(blocks + ContentBlock.Text("다른 문단"), listOf(lead)))
+        assertEquals(null, leadFound(blocks, listOf(lead), pageText = "메뉴 구독하기"))
     }
 
     @Test
