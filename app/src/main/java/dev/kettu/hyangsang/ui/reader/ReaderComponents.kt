@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
 import dev.kettu.hyangsang.parser.ContentBlock
 import dev.kettu.hyangsang.parser.ContentSpan
@@ -79,12 +80,54 @@ internal fun sentenceAround(text: String, start: Int, end: Int): String {
     return text.substring(sentenceStart, sentenceEnd).trim()
 }
 
+// Closing quotes and brackets that belong to the sentence they follow, as in "했다."
+private const val SENTENCE_CLOSERS = "\"'”’)」』》〉】"
+
+/**
+ * The sentences of [text], trimmed, for reading aloud one at a time. A sentence ends at a
+ * terminator followed by a space or the end of the text, so 3.5 and 포프모빌…콘서트장 stay
+ * whole. Runs of terminators, as in ?! or ..., and closing quotes stay with their sentence.
+ */
+internal fun sentenceRanges(text: String): List<TextRange> {
+    val ranges = ArrayList<TextRange>()
+    fun add(start: Int, end: Int) {
+        var s = start
+        var e = end
+        while (s < e && text[s].isWhitespace()) s++
+        while (e > s && text[e - 1].isWhitespace()) e--
+        // Nothing to say in a sentence of only punctuation
+        if ((s until e).any { text[it].isLetterOrDigit() }) ranges += TextRange(s, e)
+    }
+
+    var start = 0
+    var i = 0
+    while (i < text.length) {
+        if (!isSentenceEnd(text, i)) {
+            i++
+            continue
+        }
+        var end = i + 1
+        while (text[i] != '\n' && end < text.length && (text[end] in SENTENCE_CLOSERS || text[end] in "!?.…。")) end++
+        if (text[i] == '\n' || end == text.length || text[end].isWhitespace()) {
+            add(start, end)
+            start = end
+        }
+        i = end
+    }
+    add(start, text.length)
+    return ranges
+}
+
 // A period only ends a sentence before a space, closing quote or the end, so 3.5 doesn't
 private fun isSentenceEnd(text: String, index: Int): Boolean = when (text[index]) {
     '\n', '!', '?', '。', '…' -> true
     '.' -> index + 1 == text.length || text[index + 1].isWhitespace() || text[index + 1] in "\"'”’)"
     else -> false
 }
+
+/** The sentence being read aloud in a text, and the word in it if the engine reports words. */
+@Immutable
+data class SpokenRanges(val sentence: TextRange, val word: TextRange? = null)
 
 /**
  * Korean line breaking: by default Android may break a line between any two Hangul syllables.
@@ -153,6 +196,7 @@ fun ClickableText(
     modifier: Modifier = Modifier,
     spans: List<ContentSpan> = emptyList(),
     onNoteClick: ((String) -> Unit)? = null,
+    spoken: SpokenRanges? = null,
 ) {
     val wordRanges = remember(text) { WordRanges.of(text) }
     val highlight = SpanStyle(
@@ -165,8 +209,15 @@ fun ClickableText(
         fontSize = 0.75.em,
         baselineShift = BaselineShift.Superscript
     )
-    val annotatedText = remember(text, spans, selectedRange, highlight, noteStyle) {
-        buildWordText(text, spans, selectedRange, highlight, noteStyle)
+    val spokenSentenceStyle = SpanStyle(background = MaterialTheme.colorScheme.secondaryContainer)
+    val spokenWordStyle = SpanStyle(textDecoration = TextDecoration.Underline)
+    val annotatedText = remember(
+        text, spans, selectedRange, highlight, noteStyle, spoken, spokenSentenceStyle
+    ) {
+        buildWordText(
+            text, spans, selectedRange, highlight, noteStyle,
+            spoken, spokenSentenceStyle, spokenWordStyle
+        )
     }
 
     // Only read from the tap handler, never during composition, so updating it does not
@@ -235,8 +286,18 @@ private fun buildWordText(
     spans: List<ContentSpan>,
     selectedRange: TextRange?,
     highlight: SpanStyle,
-    noteStyle: SpanStyle
+    noteStyle: SpanStyle,
+    spoken: SpokenRanges?,
+    spokenSentenceStyle: SpanStyle,
+    spokenWordStyle: SpanStyle
 ): AnnotatedString = AnnotatedString.Builder(text).apply {
+    // Under the selection, so a word looked up while listening shows as selected
+    if (spoken != null) {
+        val sentence = spoken.sentence
+        if (sentence.end <= text.length) addStyle(spokenSentenceStyle, sentence.start, sentence.end)
+        val word = spoken.word
+        if (word != null && word.end <= text.length) addStyle(spokenWordStyle, word.start, word.end)
+    }
     for (span in spans) {
         val start = span.start.coerceIn(0, text.length)
         val end = span.end.coerceIn(start, text.length)
@@ -264,7 +325,8 @@ fun ParagraphContent(
     selectedRange: TextRange?,
     style: TextStyle,
     onWordClick: (WordSelection, String) -> Unit,
-    onNoteClick: ((String) -> Unit)? = null
+    onNoteClick: ((String) -> Unit)? = null,
+    spoken: SpokenRanges? = null
 ) {
     ClickableText(
         text = textBlock.text,
@@ -274,6 +336,7 @@ fun ParagraphContent(
         onWordClick = onWordClick,
         style = style,
         onNoteClick = onNoteClick,
+        spoken = spoken,
         modifier = Modifier.fillMaxWidth()
     )
 }

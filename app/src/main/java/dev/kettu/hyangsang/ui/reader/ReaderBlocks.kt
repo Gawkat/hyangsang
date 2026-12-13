@@ -187,14 +187,16 @@ fun LookupSheet(
 
 /**
  * The content blocks, as list items. [imageUrl] maps an image block's URL to one that loads,
- * and [onNoteClick] shows a footnote whose marker was tapped.
+ * [onNoteClick] shows a footnote whose marker was tapped, and [spoken] gives what's being read
+ * aloud in a block.
  */
 fun LazyListScope.contentBlocks(
     blocks: List<ContentBlock>,
     lookup: WordLookup,
     layout: ReaderLayout,
     imageUrl: (String) -> String = { it },
-    onNoteClick: ((String) -> Unit)? = null
+    onNoteClick: ((String) -> Unit)? = null,
+    spoken: (blockIndex: Int) -> SpokenRanges? = { null }
 ) {
     itemsIndexed(
         items = blocks,
@@ -211,7 +213,8 @@ fun LazyListScope.contentBlocks(
                     selectedRange = selectedRange,
                     style = layout.paragraphStyle,
                     onWordClick = onWordClick,
-                    onNoteClick = onNoteClick
+                    onNoteClick = onNoteClick,
+                    spoken = spoken(index)
                 )
                 Spacer(modifier = Modifier.height(layout.paragraphGap))
             }
@@ -240,7 +243,8 @@ fun LazyListScope.contentBlocks(
                     textId = textId,
                     selectedRange = selectedRange,
                     onWordClick = onWordClick,
-                    fontFamily = layout.fontFamily
+                    fontFamily = layout.fontFamily,
+                    spoken = spoken(index)
                 )
             }
 
