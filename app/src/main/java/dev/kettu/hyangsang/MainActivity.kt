@@ -1,6 +1,7 @@
 package dev.kettu.hyangsang
 
 import dev.kettu.hyangsang.playback.SpeechPlayback
+import dev.kettu.hyangsang.playback.SpeechService
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -109,6 +110,9 @@ class MainActivity : AppCompatActivity() {
     // An EPUB file opened or shared from another app, until the Library has started importing it
     private val sharedBook = MutableStateFlow<Uri?>(null)
 
+    // The article being read aloud, when its media controls were tapped, until the reader shows it
+    private val readingArticle = MutableStateFlow<Long?>(null)
+
     // Feeds that were refreshed recently are skipped, so coming back to the app soon after
     // leaving it fetches nothing
     override fun onStart() {
@@ -196,6 +200,8 @@ class MainActivity : AppCompatActivity() {
                             onSharedTextHandled = { sharedText.value = null },
                             sharedBook = sharedBook.collectAsState().value,
                             onSharedBookHandled = { sharedBook.value = null },
+                            readingArticle = readingArticle.collectAsState().value,
+                            onReadingArticleShown = { readingArticle.value = null },
                             booksViewModel = booksViewModel,
                             prefsRepository = prefsRepository,
                             lookupReportRepository = app.container.lookupReportRepository,
@@ -226,6 +232,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun readShare(intent: Intent) {
+        if (intent.action == SpeechService.ACTION_OPEN_READING) {
+            // Reopened from recents, the intent is an old one
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+            val app = application as HyangsangApplication
+            readingArticle.value = app.container.speechPlayback.state.value.articleId
+            return
+        }
         readBook(intent)?.let {
             sharedBook.value = it
             return
@@ -288,6 +301,8 @@ fun MainApp(
     onSharedTextHandled: () -> Unit,
     sharedBook: Uri?,
     onSharedBookHandled: () -> Unit,
+    readingArticle: Long?,
+    onReadingArticleShown: () -> Unit,
     booksViewModel: BooksViewModel,
     prefsRepository: UserPreferencesRepository,
     lookupReportRepository: LookupReportRepository,
@@ -411,6 +426,16 @@ fun MainApp(
         }
         importBook(uri)
         onSharedBookHandled()
+    }
+
+    // The media controls of reading aloud open the article being read, unless it's already open
+    LaunchedEffect(readingArticle) {
+        val articleId = readingArticle ?: return@LaunchedEffect
+        val current = navController.currentBackStackEntry
+        val showing = current?.destination?.route == Routes.READER &&
+            current.arguments?.getString("articleId")?.toLongOrNull() == articleId
+        if (!showing) navController.navigate(Routes.reader(articleId))
+        onReadingArticleShown()
     }
 
     val untitledBook = stringResource(R.string.untitled_book)

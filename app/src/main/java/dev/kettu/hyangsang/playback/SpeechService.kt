@@ -26,15 +26,15 @@ class SpeechService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = SpeechPlayer(playback, mainLooper)
-        // Back to the app, where the reader still shows the article
-        val openApp = PendingIntent.getActivity(
+        // Tapping the controls opens the article being read in the reader
+        val openArticle = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java).setAction(ACTION_OPEN_READING),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val session = MediaSession.Builder(this, player)
-            .setSessionActivity(openApp)
+            .setSessionActivity(openArticle)
             .build()
         this.session = session
         addSession(session)
@@ -70,5 +70,10 @@ class SpeechService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    companion object {
+        /** Opens the article being read aloud, if there still is one. */
+        const val ACTION_OPEN_READING = "dev.kettu.hyangsang.action.OPEN_READING"
     }
 }
