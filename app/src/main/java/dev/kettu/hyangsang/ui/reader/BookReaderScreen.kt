@@ -107,7 +107,9 @@ fun BookReaderScreen(
     onBackClick: () -> Unit,
     collectLookupReports: Boolean,
     modifier: Modifier = Modifier,
-    speechPlayback: SpeechPlayback? = null
+    speechPlayback: SpeechPlayback? = null,
+    // Dismisses the listen bar's hint about long-pressing a sentence; null once it has been
+    onReadFromHintDone: (() -> Unit)? = null
 ) {
     val book by viewModel.book.collectAsState()
     val chapters by viewModel.chapters.collectAsState()
@@ -185,6 +187,7 @@ fun BookReaderScreen(
             { block, offset ->
                 openSpeech(playback, fromBlock = block)
                 playback.playFrom(block, offset)
+                onReadFromHintDone?.invoke()
             }
         }
     LaunchedEffect(listening, readerSettings.speechRate) {
@@ -316,7 +319,8 @@ fun BookReaderScreen(
                     },
                     onPrevious = speechPlayback::previous,
                     onNext = speechPlayback::next,
-                    onClose = speechPlayback::close
+                    onClose = speechPlayback::close,
+                    onHintDone = onReadFromHintDone
                 )
             }
         },

@@ -41,6 +41,7 @@ class UserPreferencesRepository(private val context: Context) {
         val FIRST_RUN_SETUP_PENDING = booleanPreferencesKey("first_run_setup_pending")
         val COLLECT_LOOKUP_REPORTS = booleanPreferencesKey("collect_lookup_reports")
         val LIBRARY_TAB = stringPreferencesKey("library_tab")
+        val READ_FROM_HINT_SHOWN = booleanPreferencesKey("read_from_hint_shown")
     }
 
     val themeFlow: Flow<String> = context.dataStore.data.map { preferences ->
@@ -129,6 +130,16 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLibraryTab(tab: LibraryTab) {
         context.dataStore.edit { it[Keys.LIBRARY_TAB] = tab.name }
+    }
+
+    // Whether the listen bar's hint about long-pressing a sentence to read from it has been dismissed,
+    // or long-pressing used
+    val readFromHintShownFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[Keys.READ_FROM_HINT_SHOWN] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun setReadFromHintShown() {
+        context.dataStore.edit { it[Keys.READ_FROM_HINT_SHOWN] = true }
     }
 
     // The DefaultData.VERSION whose built-in feeds the user has been offered. Unset for users who

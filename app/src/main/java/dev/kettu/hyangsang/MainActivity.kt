@@ -325,6 +325,11 @@ fun MainApp(
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
     val collectLookupReports by prefsRepository.collectLookupReportsFlow.collectAsState(initial = false)
+    // Hidden until the stored value is read, so it doesn't flash for users who have seen it
+    val readFromHintShown by prefsRepository.readFromHintShownFlow.collectAsState(initial = true)
+    val onReadFromHintDone: (() -> Unit)? = if (readFromHintShown) null else {
+        { scope.launch { prefsRepository.setReadFromHintShown() } }
+    }
     val discoverListState = rememberLazyListState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val discoverArticles by articleViewModel.discoverArticles.collectAsState()
@@ -642,7 +647,8 @@ fun MainApp(
                         onDetailsClick = { entry.ifResumed { navController.navigate(Routes.book(bookId)) } },
                         onBackClick = { entry.ifResumed { navController.popBackStack() } },
                         collectLookupReports = collectLookupReports,
-                        speechPlayback = speechPlayback
+                        speechPlayback = speechPlayback,
+                        onReadFromHintDone = onReadFromHintDone
                     )
                 }
                 composable(Routes.BOOK) { entry ->
@@ -699,7 +705,8 @@ fun MainApp(
                             entry.ifResumed { navController.navigate(Routes.TEXT_LAYOUT) }
                         },
                         collectLookupReports = collectLookupReports,
-                        speechPlayback = speechPlayback
+                        speechPlayback = speechPlayback,
+                        onReadFromHintDone = onReadFromHintDone
                     )
                 }
                 composable(Routes.TEXT_LAYOUT) { entry ->
@@ -825,7 +832,8 @@ fun ReaderRoute(
     onThemeChange: (String) -> Unit,
     onMoreTextSettingsClick: () -> Unit,
     collectLookupReports: Boolean,
-    speechPlayback: SpeechPlayback
+    speechPlayback: SpeechPlayback,
+    onReadFromHintDone: (() -> Unit)? = null
 ) {
     val uiState by articleViewModel.currentArticleState.collectAsState()
 
@@ -869,7 +877,8 @@ fun ReaderRoute(
                 },
                 onEndOfArticle = { articleViewModel.onEndOfArticle(article.id, it) },
                 collectLookupReports = collectLookupReports,
-                speechPlayback = speechPlayback
+                speechPlayback = speechPlayback,
+                onReadFromHintDone = onReadFromHintDone
             )
         }
     }
