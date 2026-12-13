@@ -27,7 +27,7 @@
     <string name="article_download_failed">Couldn\'t download the article. Check your connection and try again, or open it in the browser.</string>
     <string name="article_download_blocked">This site doesn\'t let 향상 download its pages. Open it in the browser instead.</string>
     <string name="article_not_found">This page doesn\'t exist. It may have been removed, or the link may be wrong.</string>
-    <string name="article_no_text">No text was found in this article. It may be a photo or video page.</string>
+    <string name="article_no_text">Couldn\'t find any text in this article. It may be a photo or video page.</string>
     <string name="try_again_button">Try again</string>
     <string name="article_not_found_label">Article not found</string>
     <string name="report_issue_nav">Report an issue</string>
@@ -62,7 +62,7 @@
     <string name="imported_empty_title">Nothing imported yet</string>
     <string name="imported_empty_body">Share a link or text with 향상 from another app, or tap + to paste it.</string>
     <string name="books_empty_title">No books yet</string>
-    <string name="books_empty_body">Import an EPUB file to read it here, with the dictionary a tap away.</string>
+    <string name="books_empty_body">Import an EPUB file to read it here.</string>
     <string name="books_empty_drm">Books bought from ebook stores are usually copy-protected and can\'t be opened.</string>
     <string name="add_epub_file">Add EPUB file</string>
     <string name="continue_reading">Continue reading</string>
@@ -102,15 +102,15 @@
     </plurals>
     <string name="chapters_and_reading_time">%1$s · ~%2$s</string>
     <string name="size_on_device">%1$s on this device</string>
-    <string name="reading_book">Reading the book…</string>
+    <string name="reading_book">Opening the book…</string>
     <string name="import_book_title">Import book</string>
     <string name="import_book">Import</string>
     <string name="import_copy">Import copy</string>
     <string name="open_existing_book">Open existing</string>
-    <string name="book_already_imported">This book is already in your library. Importing it again adds a second copy.</string>
+    <string name="book_already_imported">This book is already in the Library. Importing it again adds a second copy.</string>
     <string name="untitled_book">Untitled book</string>
     <string name="import_drm_title">This book is copy-protected</string>
-    <string name="import_drm_body">It uses DRM, which locks it to the app of the store that sold it, so 향상 can\'t open it. EPUB files without DRM work, such as public-domain books or files you made yourself.</string>
+    <string name="import_drm_body">It uses DRM, which locks it to the store\'s own app. 향상 can\'t open it. EPUB files without DRM work, such as public-domain books or files you made yourself.</string>
     <string name="import_fixed_layout_title">This book has fixed pages</string>
     <string name="import_fixed_layout_body">Comics and picture books are laid out as fixed pages, so their text can\'t be turned into words you can tap. 향상 opens EPUBs whose text reflows.</string>
     <string name="import_no_text_title">This book has no text</string>
@@ -147,8 +147,8 @@
     <string name="reading_chapter">Reading · %1$s</string>
     <string name="end_of_chapter">End of chapter %1$d</string>
     <string name="next_chapter">Next · Chapter %1$d</string>
-    <string name="previous_chapter">Previous: %1$s</string>
-    <string name="end_of_book">You\'ve reached the end of the book.</string>
+    <string name="previous_chapter">Previous · %1$s</string>
+    <string name="end_of_book">End of book</string>
     <string name="back_to_library">Back to the Library</string>
     <string name="note_title">Note</string>
     <string name="add_text_title">Add text</string>
@@ -208,7 +208,7 @@
     </plurals>
     <string name="report_issue_summary">Opens GitHub</string>
     <string name="unread_only">Unread only</string>
-    <string name="no_unread_articles">You\'re all caught up.</string>
+    <string name="no_unread_articles">No unread articles</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="date_unknown">Undated</string>
@@ -358,7 +358,6 @@
     <string name="book_paragraphs_label">Book paragraphs</string>
     <string name="paragraphs_indented">Indented</string>
     <string name="paragraphs_spaced">Spaced</string>
-    <string name="theme_auto">Auto</string>
     <string name="reset_defaults">Reset to defaults</string>
     <string name="reading_time_and_words">~%1$s · %2$s</string>
     <plurals name="reading_time">
@@ -378,7 +377,6 @@
         <item quantity="other">Show %1$d examples</item>
     </plurals>
     <string name="not_right_meaning">Not the right meaning?</string>
-    <string name="lookup_online_hint">Try looking it up online.</string>
     <string name="search_web_dictionary">Search “%1$s” online</string>
     <string name="report_lookup">Report wrong lookup</string>
     <string name="report_lookup_body">Saves the word, its sentence and what the dictionary showed. You can share saved lookups from Settings.</string>

@@ -153,14 +153,17 @@ fun DefinitionOverlay(
                 .fillMaxWidth()
                 .padding(start = 24.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
         ) {
-            Text(
-                text = stringResource(
-                    if (entries.isEmpty() && !isLoading) R.string.lookup_online_hint else R.string.not_right_meaning
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
+            if (entries.isEmpty() && !isLoading) {
+                // The message above already says nothing was found, so the button stands alone
+                Spacer(modifier = Modifier.weight(1f))
+            } else {
+                Text(
+                    text = stringResource(R.string.not_right_meaning),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             TextButton(
                 onClick = { onSearchWeb(selectedStem) },
                 modifier = Modifier.widthIn(max = 240.dp)
