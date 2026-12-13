@@ -119,7 +119,9 @@ fun ReaderScreen(
     onEndOfArticle: (blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
     collectLookupReports: Boolean = false,
-    speechPlayback: SpeechPlayback? = null
+    speechPlayback: SpeechPlayback? = null,
+    // Dismisses the listen bar's hint about long-pressing a sentence; null once it has been
+    onReadFromHintDone: (() -> Unit)? = null
 ) {
     val lookupResult by dictionaryViewModel.lookupResult.collectAsState()
     val isLookingUp by dictionaryViewModel.isLookingUp.collectAsState()
@@ -162,7 +164,8 @@ fun ReaderScreen(
         onPositionChange = onPositionChange,
         onEndOfArticle = onEndOfArticle,
         modifier = modifier,
-        speechPlayback = speechPlayback
+        speechPlayback = speechPlayback,
+        onReadFromHintDone = onReadFromHintDone
     )
 }
 
@@ -191,7 +194,9 @@ fun ReaderContent(
     onEndOfArticle: (blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
     onReportLookup: ((shown: DictionaryWithSenses?, picked: DictionaryWithSenses?, note: String) -> Unit)? = null,
-    speechPlayback: SpeechPlayback? = null
+    speechPlayback: SpeechPlayback? = null,
+    // Dismisses the listen bar's hint about long-pressing a sentence; null once it has been
+    onReadFromHintDone: (() -> Unit)? = null
 ) {
     val article = articleWithFeed.article
     val contentBlocks = article.content.orEmpty()
@@ -436,7 +441,8 @@ fun ReaderContent(
                     },
                     onPrevious = speechPlayback::previous,
                     onNext = speechPlayback::next,
-                    onClose = speechPlayback::close
+                    onClose = speechPlayback::close,
+                    onHintDone = onReadFromHintDone
                 )
             }
         },
@@ -473,6 +479,7 @@ fun ReaderContent(
                     { block, offset ->
                         openSpeech(playback, fromBlock = block)
                         playback.playFrom(block, offset)
+                        onReadFromHintDone?.invoke()
                     }
                 }
             )

@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -46,7 +47,10 @@ import dev.kettu.hyangsang.data.prefs.ReaderSettings
 import dev.kettu.hyangsang.playback.SpeechPlayback
 import dev.kettu.hyangsang.playback.SpeechState
 
-/** Controls for reading the text aloud, shown under it while listening. */
+/**
+ * Controls for reading the text aloud, shown under it while listening. While [onHintDone] isn't
+ * null, a hint above them says a sentence can be long-pressed to read from it.
+ */
 @Composable
 fun ListenBar(
     state: SpeechState,
@@ -56,85 +60,102 @@ fun ListenBar(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onHintDone: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-        ) {
-            when (state.status) {
-                SpeechState.Status.UNAVAILABLE -> {
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            if (onHintDone != null && state.status != SpeechState.Status.UNAVAILABLE) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(start = 24.dp, end = 8.dp, top = 8.dp)
+                ) {
                     Text(
-                        text = stringResource(R.string.listen_no_voice),
+                        text = stringResource(R.string.listen_read_from_hint),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(start = 8.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = {
-                        try {
-                            context.startActivity(Intent(TTS_SETTINGS_ACTION))
-                        } catch (_: ActivityNotFoundException) {
-                            // Not every device has the screen
-                        }
-                    }) {
-                        Text(stringResource(R.string.listen_voice_settings))
+                    TextButton(onClick = onHintDone) {
+                        Text(stringResource(R.string.got_it))
                     }
-                }
-
-                else -> {
-                    Box(modifier = Modifier.width(SIDE_SLOT_WIDTH)) {
-                        SpeedButton(rate = rate, onRateChange = onRateChange)
-                    }
-                    Box(modifier = Modifier.weight(1f))
-                    IconButton(onClick = onPrevious) {
-                        Icon(
-                            Icons.Filled.SkipPrevious,
-                            contentDescription = stringResource(R.string.listen_previous_sentence)
-                        )
-                    }
-                    FilledIconButton(
-                        onClick = onPlayPause,
-                        enabled = state.status == SpeechState.Status.READY
-                    ) {
-                        if (state.status == SpeechState.Status.LOADING) {
-                            CircularProgressIndicator(
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Icon(
-                                if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = stringResource(
-                                    if (state.isPlaying) R.string.listen_pause else R.string.listen_play
-                                )
-                            )
-                        }
-                    }
-                    IconButton(onClick = onNext) {
-                        Icon(
-                            Icons.Filled.SkipNext,
-                            contentDescription = stringResource(R.string.listen_next_sentence)
-                        )
-                    }
-                    Box(modifier = Modifier.weight(1f))
                 }
             }
-            // As wide as the speed button's slot, so the playback buttons are centred
-            Box(
-                contentAlignment = Alignment.CenterEnd,
-                modifier = Modifier.width(SIDE_SLOT_WIDTH)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
             ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.listen_stop))
+                when (state.status) {
+                    SpeechState.Status.UNAVAILABLE -> {
+                        Text(
+                            text = stringResource(R.string.listen_no_voice),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp)
+                        )
+                        TextButton(onClick = {
+                            try {
+                                context.startActivity(Intent(TTS_SETTINGS_ACTION))
+                            } catch (_: ActivityNotFoundException) {
+                                // Not every device has the screen
+                            }
+                        }) {
+                            Text(stringResource(R.string.listen_voice_settings))
+                        }
+                    }
+
+                    else -> {
+                        Box(modifier = Modifier.width(SIDE_SLOT_WIDTH)) {
+                            SpeedButton(rate = rate, onRateChange = onRateChange)
+                        }
+                        Box(modifier = Modifier.weight(1f))
+                        IconButton(onClick = onPrevious) {
+                            Icon(
+                                Icons.Filled.SkipPrevious,
+                                contentDescription = stringResource(R.string.listen_previous_sentence)
+                            )
+                        }
+                        FilledIconButton(
+                            onClick = onPlayPause,
+                            enabled = state.status == SpeechState.Status.READY
+                        ) {
+                            if (state.status == SpeechState.Status.LOADING) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Icon(
+                                    if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = stringResource(
+                                        if (state.isPlaying) R.string.listen_pause else R.string.listen_play
+                                    )
+                                )
+                            }
+                        }
+                        IconButton(onClick = onNext) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = stringResource(R.string.listen_next_sentence)
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f))
+                    }
+                }
+                // As wide as the speed button's slot, so the playback buttons are centred
+                Box(
+                    contentAlignment = Alignment.CenterEnd,
+                    modifier = Modifier.width(SIDE_SLOT_WIDTH)
+                ) {
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.listen_stop))
+                    }
                 }
             }
         }
