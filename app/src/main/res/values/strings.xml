@@ -21,6 +21,14 @@
     <string name="feeds_title">Feeds</string>
     <string name="open_in_browser_button">Open in browser</string>
     <string name="reload_article">Reload article</string>
+    <string name="listen">Listen</string>
+    <string name="listen_play">Play</string>
+    <string name="listen_pause">Pause</string>
+    <string name="listen_previous_sentence">Previous sentence</string>
+    <string name="listen_next_sentence">Next sentence</string>
+    <string name="listen_stop">Stop listening</string>
+    <string name="listen_no_voice">No Korean voice is installed for offline use.</string>
+    <string name="listen_voice_settings">Voice settings</string>
     <string name="article_reloaded">Article reloaded</string>
     <string name="article_reload_unchanged">No changes to the article</string>
     <string name="article_reload_failed">Couldn\'t reload the article</string>

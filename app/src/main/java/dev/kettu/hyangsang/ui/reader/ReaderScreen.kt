@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
@@ -222,6 +223,30 @@ fun ReaderContent(
     }
     val currentOnPositionChange by rememberUpdatedState(onPositionChange)
 
+    // Reading aloud, from where the screen is, with the sentence being read highlighted
+    var listening by rememberSaveable(article.id) { mutableStateOf(false) }
+    val speech = if (listening && contentBlocks.isNotEmpty()) rememberArticleSpeech(contentBlocks) else null
+    LaunchedEffect(speech) {
+        speech ?: return@LaunchedEffect
+        speech.startFrom(firstVisibleBlock)
+        speech.play()
+    }
+    // Keeps the sentence being read on screen
+    val spokenBlock = speech?.current?.blockIndex
+    LaunchedEffect(spokenBlock) {
+        if (spokenBlock == null || speech?.isPlaying != true) return@LaunchedEffect
+        val item = spokenBlock + 1 // The header is the first item
+        val info = listState.layoutInfo
+        val visible = info.visibleItemsInfo.firstOrNull { it.index == item }
+        if (visible == null || visible.offset + visible.size > info.viewportEndOffset) {
+            listState.animateScrollToItem(item)
+        }
+    }
+    // A word looked up while listening is a moment to stop and read
+    LaunchedEffect(lookup.showSheet) {
+        if (lookup.showSheet) speech?.pause()
+    }
+
     // Stored once the list rests, and when the reader closes before it has
     LaunchedEffect(listState, scrollMeasure) {
         snapshotFlow { progress?.let { firstVisibleBlock to it } }
@@ -299,7 +324,7 @@ fun ReaderContent(
                         // Material's top app bar fits three actions; the rest go in the overflow menu.
                         // Pasted text has nothing to open or reload, and no feed to describe
                         val sourceUrl = article.sourceUrl
-                        if (sourceUrl != null) Box {
+                        if (sourceUrl != null || contentBlocks.isNotEmpty()) Box {
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(
                                     Icons.Filled.MoreVert,
@@ -307,7 +332,20 @@ fun ReaderContent(
                                 )
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                DropdownMenuItem(
+                                if (contentBlocks.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.listen)) },
+                                        leadingIcon = {
+                                            Icon(Icons.Outlined.Headphones, contentDescription = null)
+                                        },
+                                        enabled = !listening,
+                                        onClick = {
+                                            showMenu = false
+                                            listening = true
+                                        }
+                                    )
+                                }
+                                if (sourceUrl != null) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.open_in_browser_button)) },
                                     leadingIcon = {
                                         Icon(
@@ -320,7 +358,7 @@ fun ReaderContent(
                                         openInBrowser(context, sourceUrl)
                                     }
                                 )
-                                DropdownMenuItem(
+                                if (sourceUrl != null) DropdownMenuItem(
                                     text = { Text(stringResource(R.string.reload_article)) },
                                     leadingIcon = {
                                         Icon(Icons.Outlined.Refresh, contentDescription = null)
@@ -362,6 +400,9 @@ fun ReaderContent(
                 }
             }
         },
+        bottomBar = {
+            if (speech != null) ListenBar(speech = speech, onClose = { listening = false })
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)
     ) { innerPadding ->
@@ -385,7 +426,10 @@ fun ReaderContent(
                     fontFamily = layout.fontFamily
                 )
             }
-            contentBlocks(contentBlocks, lookup, layout)
+            contentBlocks(contentBlocks, lookup, layout, spoken = { index ->
+                speech?.current?.takeIf { it.blockIndex == index }
+                    ?.let { SpokenRanges(it.range, speech.currentWord) }
+            })
             if (contentBlocks.isEmpty()) {
                 item(key = "missing-content") {
                     MissingContent(

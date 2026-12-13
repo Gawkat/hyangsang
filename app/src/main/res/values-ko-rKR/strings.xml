@@ -19,6 +19,14 @@
     <string name="feeds_title">피드</string>
     <string name="open_in_browser_button">브라우저로 열기</string>
     <string name="reload_article">기사 다시 불러오기</string>
+    <string name="listen">듣기</string>
+    <string name="listen_play">재생</string>
+    <string name="listen_pause">일시 정지</string>
+    <string name="listen_previous_sentence">이전 문장</string>
+    <string name="listen_next_sentence">다음 문장</string>
+    <string name="listen_stop">듣기 끝내기</string>
+    <string name="listen_no_voice">오프라인으로 쓸 수 있는 한국어 음성이 설치되어 있지 않습니다.</string>
+    <string name="listen_voice_settings">음성 설정</string>
     <string name="article_reloaded">기사를 다시 불러왔습니다</string>
     <string name="article_reload_unchanged">기사에 변경된 내용이 없습니다</string>
     <string name="article_reload_failed">기사를 다시 불러오지 못했습니다</string>
