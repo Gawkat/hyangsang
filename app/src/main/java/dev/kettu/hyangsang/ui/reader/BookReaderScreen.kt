@@ -172,6 +172,21 @@ fun BookReaderScreen(
     val listening = speechState?.source == speechSource
     val speech = if (listening) speechState else null
     val chapterNumber = stringResource(R.string.chapter_number)
+    // Gets this chapter ready to read aloud from fromBlock, unless it's already being read
+    fun openSpeech(playback: SpeechPlayback, fromBlock: Int) {
+        val item = viewModel.speechItem(currentBook, chapter) { index, title ->
+            title?.takeIf { it.isNotBlank() } ?: chapterNumber.format(index + 1)
+        }
+        playback.open(item, fromBlock = fromBlock, rate = readerSettings.speechRate)
+    }
+    val readFrom: ((blockIndex: Int, offset: Int) -> Unit)? = speechPlayback
+        ?.takeIf { chapter.content.isNotEmpty() }
+        ?.let { playback ->
+            { block, offset ->
+                openSpeech(playback, fromBlock = block)
+                playback.playFrom(block, offset)
+            }
+        }
     LaunchedEffect(listening, readerSettings.speechRate) {
         if (listening) speechPlayback?.setRate(readerSettings.speechRate)
     }
@@ -255,18 +270,14 @@ fun BookReaderScreen(
                                         enabled = !listening,
                                         onClick = {
                                             showMenu = false
-                                            val item = viewModel.speechItem(currentBook, chapter) { index, title ->
-                                                title?.takeIf { it.isNotBlank() } ?: chapterNumber.format(index + 1)
-                                            }
-                                            speechPlayback.open(
-                                                item,
+                                            openSpeech(
+                                                speechPlayback,
                                                 // From the chapter's title while it shows
                                                 fromBlock = if (listState.firstVisibleItemIndex == 0) {
                                                     HEADING_BLOCK
                                                 } else {
                                                     listState.firstVisibleItemIndex - 1
-                                                },
-                                                rate = readerSettings.speechRate
+                                                }
                                             )
                                             speechPlayback.play()
                                         }
@@ -330,7 +341,8 @@ fun BookReaderScreen(
                     lookup = lookup,
                     layout = layout,
                     spoken = speech?.current?.takeIf { it.blockIndex == HEADING_BLOCK }
-                        ?.let { SpokenRanges(it.range, speech.currentWord) }
+                        ?.let { SpokenRanges(it.range, speech.currentWord) },
+                    onReadFrom = readFrom?.let { read -> { offset -> read(HEADING_BLOCK, offset) } }
                 )
             }
             contentBlocks(
@@ -342,7 +354,8 @@ fun BookReaderScreen(
                 spoken = { index ->
                     speech?.current?.takeIf { it.blockIndex == index }
                         ?.let { SpokenRanges(it.range, speech.currentWord) }
-                }
+                },
+                onReadFrom = readFrom
             )
             item(key = END_KEY, contentType = END_KEY) {
                 ChapterEnd(
@@ -434,7 +447,8 @@ private fun ChapterHeader(
     chapter: BookChapter,
     lookup: WordLookup,
     layout: ReaderLayout,
-    spoken: SpokenRanges? = null
+    spoken: SpokenRanges? = null,
+    onReadFrom: ((offset: Int) -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -451,6 +465,7 @@ private fun ChapterHeader(
             selectedRange = lookup.selection.rangeIn("title"),
             onWordClick = lookup.onWordClick,
             spoken = spoken,
+            onLongPress = onReadFrom,
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontWeight = FontWeight.Bold,
                 fontFamily = layout.fontFamily

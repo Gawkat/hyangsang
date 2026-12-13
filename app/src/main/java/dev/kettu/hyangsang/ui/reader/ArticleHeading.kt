@@ -19,7 +19,8 @@ fun ArticleHeading(
     onWordClick: (WordSelection, String) -> Unit,
     modifier: Modifier = Modifier,
     fontFamily: FontFamily = FontFamily.Default,
-    spoken: SpokenRanges? = null
+    spoken: SpokenRanges? = null,
+    onLongPress: ((offset: Int) -> Unit)? = null
 ) {
     val style = when (level) {
         1 -> MaterialTheme.typography.headlineLarge
@@ -35,6 +36,7 @@ fun ArticleHeading(
         onWordClick = onWordClick,
         style = style.copy(fontWeight = FontWeight.Bold, fontFamily = fontFamily),
         spoken = spoken,
+        onLongPress = onLongPress,
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp)

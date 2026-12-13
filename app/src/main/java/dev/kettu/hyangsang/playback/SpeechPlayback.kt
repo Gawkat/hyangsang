@@ -56,6 +56,24 @@ internal fun spokenSentences(blocks: List<ContentBlock>, heading: String? = null
         sentenceRanges(text).map { SpokenSentence(index, it, text.substring(it.start, it.end)) }
     }
 
+/**
+ * The index of the sentence at [offset] in the block at [blockIndex]. Between sentences, it's the
+ * one before, and before the first, the first. -1 when nothing in the block is read.
+ */
+internal fun sentenceIndexAt(sentences: List<SpokenSentence>, blockIndex: Int, offset: Int): Int {
+    var found = -1
+    for (i in sentences.indices) {
+        val sentence = sentences[i]
+        if (sentence.blockIndex != blockIndex) {
+            if (found >= 0) break
+            continue
+        }
+        if (found >= 0 && sentence.range.start > offset) break
+        found = i
+    }
+    return found
+}
+
 private fun headingSentences(heading: String?): List<SpokenSentence> {
     if (heading.isNullOrBlank()) return emptyList()
     return sentenceRanges(heading).map { SpokenSentence(HEADING_BLOCK, it, heading.substring(it.start, it.end)) }
@@ -239,6 +257,17 @@ class SpeechPlayback(context: Context) {
         }
         // Starts over after the last sentence
         speakFrom(if (state.currentIndex in state.sentences.indices) state.currentIndex else 0, pauseMillis)
+    }
+
+    /**
+     * Reads from the sentence at [offset] in the block at [blockIndex] of what's open, as
+     * [sentenceIndexAt] finds it.
+     */
+    fun playFrom(blockIndex: Int, offset: Int) {
+        val index = sentenceIndexAt(_state.value.sentences, blockIndex, offset)
+        if (index < 0) return
+        _state.update { it.copy(currentIndex = index, currentWord = null) }
+        play()
     }
 
     fun pause() {

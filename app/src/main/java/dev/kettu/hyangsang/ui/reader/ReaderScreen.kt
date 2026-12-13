@@ -237,6 +237,17 @@ fun ReaderContent(
     val listening = speechState?.source == speechSource
     val speech = if (listening) speechState else null
     val sourceName = sourceLabel(articleWithFeed.feed, article.sourceUrl)
+    // Gets this article ready to read aloud from fromBlock, unless it's already being read
+    fun openSpeech(playback: SpeechPlayback, fromBlock: Int) = playback.open(
+        SpeechItem(
+            source = speechSource,
+            title = displayTitle(article.title, article.sourceUrl),
+            subtitle = sourceName,
+            blocks = contentBlocks
+        ),
+        fromBlock = fromBlock,
+        rate = readerSettings.speechRate
+    )
     LaunchedEffect(listening, readerSettings.speechRate) {
         if (listening) speechPlayback?.setRate(readerSettings.speechRate)
     }
@@ -354,16 +365,7 @@ fun ReaderContent(
                                         enabled = !listening,
                                         onClick = {
                                             showMenu = false
-                                            speechPlayback.open(
-                                                SpeechItem(
-                                                    source = speechSource,
-                                                    title = displayTitle(article.title, article.sourceUrl),
-                                                    subtitle = sourceName,
-                                                    blocks = contentBlocks
-                                                ),
-                                                fromBlock = firstVisibleBlock,
-                                                rate = readerSettings.speechRate
-                                            )
+                                            openSpeech(speechPlayback, fromBlock = firstVisibleBlock)
                                             speechPlayback.play()
                                         }
                                     )
@@ -461,10 +463,19 @@ fun ReaderContent(
                     fontFamily = layout.fontFamily
                 )
             }
-            contentBlocks(contentBlocks, lookup, layout, spoken = { index ->
-                speech?.current?.takeIf { it.blockIndex == index }
-                    ?.let { SpokenRanges(it.range, speech.currentWord) }
-            })
+            contentBlocks(
+                contentBlocks, lookup, layout,
+                spoken = { index ->
+                    speech?.current?.takeIf { it.blockIndex == index }
+                        ?.let { SpokenRanges(it.range, speech.currentWord) }
+                },
+                onReadFrom = speechPlayback?.let { playback ->
+                    { block, offset ->
+                        openSpeech(playback, fromBlock = block)
+                        playback.playFrom(block, offset)
+                    }
+                }
+            )
             if (contentBlocks.isEmpty()) {
                 item(key = "missing-content") {
                     MissingContent(
