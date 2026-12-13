@@ -12,6 +12,8 @@ import dev.kettu.hyangsang.data.local.entity.ChapterInfo
 import dev.kettu.hyangsang.data.repository.BookRepository
 import dev.kettu.hyangsang.data.repository.charCount
 import dev.kettu.hyangsang.parser.epub.EpubParser
+import dev.kettu.hyangsang.playback.SpeechItem
+import dev.kettu.hyangsang.playback.SpeechSource
 import dev.kettu.hyangsang.ui.library.isFinished
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -109,6 +111,14 @@ class BookReaderViewModel(
         viewModelScope.launch { savePosition(chapter, chapter.content.size) }
     }
 
+    /**
+     * [chapter] to read aloud, going on to the chapters after it. Each chapter reading goes on to
+     * is stored as the reading position, since the reader may not be showing to store it.
+     * [chapterName] names a chapter for the media controls, from its index and title.
+     */
+    fun speechItem(book: Book, chapter: BookChapter, chapterName: (Int, String?) -> String): SpeechItem =
+        chapterSpeech(bookRepository, book, chapter, chapterName)
+
     private suspend fun savePosition(chapter: BookChapter, blockIndex: Int) = saveMutex.withLock {
         val totalChars = book.value?.totalChars ?: bookRepository.getBook(bookId).first()?.totalChars ?: 0
         val progress = if (reachedEnd) {
@@ -125,3 +135,24 @@ class BookReaderViewModel(
         }
     }
 }
+
+// Doesn't hold on to the view model, since reading aloud can go on after the reader closes
+private fun chapterSpeech(
+    repository: BookRepository,
+    book: Book,
+    chapter: BookChapter,
+    chapterName: (Int, String?) -> String
+): SpeechItem = SpeechItem(
+    source = SpeechSource.BookChapter(book.id, chapter.chapterIndex),
+    title = book.title,
+    subtitle = chapterName(chapter.chapterIndex, chapter.title),
+    blocks = chapter.content,
+    // Only a title the book gives, since a made-up one would be in the app's language
+    heading = chapter.title?.takeIf { it.isNotBlank() },
+    next = {
+        repository.getChapter(book.id, chapter.chapterIndex + 1)?.let { next ->
+            repository.savePosition(book.id, next.chapterIndex, 0, next.charsBefore)
+            chapterSpeech(repository, book, next, chapterName)
+        }
+    }
+)

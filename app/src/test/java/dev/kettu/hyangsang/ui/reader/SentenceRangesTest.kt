@@ -1,6 +1,7 @@
 package dev.kettu.hyangsang.ui.reader
 
 import dev.kettu.hyangsang.parser.ContentBlock
+import dev.kettu.hyangsang.playback.HEADING_BLOCK
 import dev.kettu.hyangsang.playback.spokenSentences
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -50,5 +51,15 @@ class SentenceRangesTest {
         val sentences = spokenSentences(blocks)
         assertEquals(listOf(0, 2, 2), sentences.map { it.blockIndex })
         assertEquals(listOf("제목", "하나.", "둘."), sentences.map { it.text })
+    }
+
+    @Test
+    fun `speaks the heading before the blocks`() {
+        val sentences = spokenSentences(listOf(ContentBlock.Text("본문이다.")), heading = "첫째 장")
+        assertEquals(listOf(HEADING_BLOCK, 0), sentences.map { it.blockIndex })
+        assertEquals(listOf("첫째 장", "본문이다."), sentences.map { it.text })
+        assertEquals(sentences, spokenSentences(listOf(ContentBlock.Text("본문이다.")), heading = " ").let {
+            listOf(sentences[0]) + it
+        })
     }
 }
