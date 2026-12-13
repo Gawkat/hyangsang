@@ -258,9 +258,7 @@ fun ReaderContent(
         }
     }
     // A word looked up while listening is a moment to stop and read
-    LaunchedEffect(lookup.showSheet) {
-        if (lookup.showSheet && listening) speechPlayback?.pause()
-    }
+    PauseForLookup(lookup, listening, speechPlayback)
 
     // Stored once the list rests, and when the reader closes before it has
     LaunchedEffect(listState, scrollMeasure) {

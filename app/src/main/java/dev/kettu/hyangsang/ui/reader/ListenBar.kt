@@ -28,9 +28,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.prefs.ReaderSettings
+import dev.kettu.hyangsang.playback.SpeechPlayback
 import dev.kettu.hyangsang.playback.SpeechState
 
 /** Controls for reading the text aloud, shown under it while listening. */
@@ -175,3 +178,25 @@ private fun formatRate(rate: Float): String = rate.toString().removeSuffix(".0")
 
 // The system's text-to-speech settings, where voices are downloaded
 private const val TTS_SETTINGS_ACTION = "com.android.settings.TTS_SETTINGS"
+
+/**
+ * Pauses reading aloud while a word looked up in the text is shown, and once its sheet closes,
+ * reads on from the start of the sentence it stopped in. Reading paused before the lookup, or
+ * closed or started again during it, is left as it is.
+ */
+@Composable
+fun PauseForLookup(lookup: WordLookup, listening: Boolean, speechPlayback: SpeechPlayback?) {
+    var pausedForLookup by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(lookup.showSheet) {
+        val playback = speechPlayback ?: return@LaunchedEffect
+        if (lookup.showSheet) {
+            if (listening && playback.state.value.isPlaying) {
+                playback.pause()
+                pausedForLookup = true
+            }
+        } else if (pausedForLookup) {
+            pausedForLookup = false
+            if (listening && !playback.state.value.isPlaying) playback.play()
+        }
+    }
+}
