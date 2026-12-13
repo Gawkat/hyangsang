@@ -14,7 +14,8 @@ import com.google.common.util.concurrent.ListenableFuture
 /**
  * [SpeechPlayback] as a media player, for the media session that shows it in the notification
  * and on the lock screen. Each sentence is an item in the playlist, so skipping goes from sentence
- * to sentence, and the sentence being read shows as the title.
+ * to sentence. The sentence being read shows as the title, a phrase at a time when the engine
+ * reports words, since a longer title scrolls slower than it's read.
  */
 @OptIn(UnstableApi::class)
 class SpeechPlayer(
@@ -25,6 +26,12 @@ class SpeechPlayer(
     // Built once per article, since the state is read again for every sentence
     private var playlistFor: SpeechState? = null
     private var playlist: List<MediaItemData> = emptyList()
+
+    // The playlist with the current item's title cut to the phrase being read
+    private var titledFrom: List<MediaItemData>? = null
+    private var titledIndex = -1
+    private var titledTitle = ""
+    private var titledPlaylist: List<MediaItemData> = emptyList()
 
     /** Reads the playback's state again, after it changed. */
     fun refresh() = invalidateState()
@@ -38,7 +45,7 @@ class SpeechPlayer(
 
         val ended = speech.currentIndex !in speech.sentences.indices
         return builder
-            .setPlaylist(playlistOf(speech))
+            .setPlaylist(titledPlaylistOf(speech))
             .setCurrentMediaItemIndex(if (ended) speech.sentences.lastIndex else speech.currentIndex)
             .setContentPositionMs(0)
             .setPlayWhenReady(speech.isPlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
@@ -53,29 +60,46 @@ class SpeechPlayer(
             .build()
     }
 
+    private fun titledPlaylistOf(speech: SpeechState): List<MediaItemData> {
+        val playlist = playlistOf(speech)
+        val index = speech.currentIndex
+        val title = spokenTitle(speech)
+        if (title == null || title == speech.sentences[index].text) return playlist
+
+        if (titledFrom !== playlist || titledIndex != index || titledTitle != title) {
+            titledPlaylist = playlist.toMutableList().also { it[index] = itemData(speech, index, title) }
+            titledFrom = playlist
+            titledIndex = index
+            titledTitle = title
+        }
+        return titledPlaylist
+    }
+
     private fun playlistOf(speech: SpeechState): List<MediaItemData> {
         val cached = playlistFor
         if (cached != null && cached.articleId == speech.articleId && cached.sentences === speech.sentences) {
             return playlist
         }
-        playlist = speech.sentences.mapIndexed { index, sentence ->
-            val metadata = MediaMetadata.Builder()
-                .setTitle(sentence.text)
-                .setArtist(speech.title)
-                .setAlbumTitle(speech.source)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_NEWS)
-                .build()
-            MediaItemData.Builder(index)
-                .setMediaItem(
-                    MediaItem.Builder()
-                        .setMediaId("${speech.articleId}:$index")
-                        .setMediaMetadata(metadata)
-                        .build()
-                )
-                .build()
-        }
+        playlist = speech.sentences.mapIndexed { index, sentence -> itemData(speech, index, sentence.text) }
         playlistFor = speech
         return playlist
+    }
+
+    private fun itemData(speech: SpeechState, index: Int, title: String): MediaItemData {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(speech.title)
+            .setAlbumTitle(speech.source)
+            .setMediaType(MediaMetadata.MEDIA_TYPE_NEWS)
+            .build()
+        return MediaItemData.Builder(index)
+            .setMediaItem(
+                MediaItem.Builder()
+                    .setMediaId("${speech.articleId}:$index")
+                    .setMediaMetadata(metadata)
+                    .build()
+            )
+            .build()
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {

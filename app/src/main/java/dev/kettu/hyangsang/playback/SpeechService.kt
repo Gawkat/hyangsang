@@ -40,11 +40,12 @@ class SpeechService : MediaSessionService() {
         addSession(session)
 
         scope.launch {
-            // The word being read changes often and isn't shown in the controls
+            // The word being read changes often, and only matters to the controls when it starts
+            // a new phrase of the title
             playback.state
-                .map { it.copy(currentWord = null) }
+                .map { it.copy(currentWord = null) to spokenTitle(it) }
                 .distinctUntilChanged()
-                .collect { state ->
+                .collect { (state, _) ->
                     player.refresh()
                     if (state.articleId == null) stopSelf()
                 }
