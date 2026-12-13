@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -24,17 +28,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.kettu.hyangsang.R
+import dev.kettu.hyangsang.data.prefs.ReaderSettings
 
 /** Controls for reading the text aloud, shown under it while listening. */
 @Composable
 fun ListenBar(
     speech: ArticleSpeech,
+    rate: Float,
+    onRateChange: (Float) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -71,6 +84,9 @@ fun ListenBar(
                 }
 
                 else -> {
+                    Box(modifier = Modifier.width(SIDE_SLOT_WIDTH)) {
+                        SpeedButton(rate = rate, onRateChange = onRateChange)
+                    }
                     Box(modifier = Modifier.weight(1f))
                     IconButton(onClick = speech::previous) {
                         Icon(
@@ -105,12 +121,53 @@ fun ListenBar(
                     Box(modifier = Modifier.weight(1f))
                 }
             }
-            IconButton(onClick = onClose) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.listen_stop))
+            // As wide as the speed button's slot, so the playback buttons are centred
+            Box(
+                contentAlignment = Alignment.CenterEnd,
+                modifier = Modifier.width(SIDE_SLOT_WIDTH)
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.listen_stop))
+                }
             }
         }
     }
 }
+
+@Composable
+private fun SpeedButton(rate: Float, onRateChange: (Float) -> Unit) {
+    var showMenu by remember { mutableStateOf(false) }
+    val description = stringResource(R.string.listen_speed, formatRate(rate))
+    Box {
+        TextButton(
+            onClick = { showMenu = true },
+            modifier = Modifier.semantics { contentDescription = description }
+        ) {
+            Text(formatRate(rate))
+        }
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            for (option in ReaderSettings.SPEECH_RATES) {
+                DropdownMenuItem(
+                    text = { Text(formatRate(option)) },
+                    trailingIcon = if (option == rate) {
+                        { Icon(Icons.Filled.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        showMenu = false
+                        onRateChange(option)
+                    }
+                )
+            }
+        }
+    }
+}
+
+private val SIDE_SLOT_WIDTH = 72.dp
+
+// As 0.8× or 1×
+private fun formatRate(rate: Float): String = rate.toString().removeSuffix(".0") + "×"
 
 // The system's text-to-speech settings, where voices are downloaded
 private const val TTS_SETTINGS_ACTION = "com.android.settings.TTS_SETTINGS"

@@ -27,6 +27,7 @@
     <string name="listen_previous_sentence">Previous sentence</string>
     <string name="listen_next_sentence">Next sentence</string>
     <string name="listen_stop">Stop listening</string>
+    <string name="listen_speed">Speed: %1$s</string>
     <string name="listen_no_voice">No Korean voice is installed for offline use.</string>
     <string name="listen_voice_settings">Voice settings</string>
     <string name="article_reloaded">Article reloaded</string>

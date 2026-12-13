@@ -17,7 +17,9 @@ data class ReaderSettings(
     val fontWeight: ReaderFontWeight = ReaderFontWeight.REGULAR,
     val lineSpacing: Float = DEFAULT_LINE_SPACING, // multiple of the text size
     val margin: ReaderMargin = ReaderMargin.NORMAL,
-    val bookParagraphs: BookParagraphs = BookParagraphs.INDENTED
+    val bookParagraphs: BookParagraphs = BookParagraphs.INDENTED,
+    // How fast text is read aloud, as a multiple of the speech engine's normal rate
+    val speechRate: Float = DEFAULT_SPEECH_RATE
 ) {
     companion object {
         const val DEFAULT_TEXT_SIZE = 20
@@ -26,5 +28,9 @@ data class ReaderSettings(
         const val DEFAULT_LINE_SPACING = 1.6f
         const val MIN_LINE_SPACING = 1.2f
         const val MAX_LINE_SPACING = 2.2f
+        const val DEFAULT_SPEECH_RATE = 1f
+
+        // Mostly slower than normal, which is fast for a learner
+        val SPEECH_RATES = listOf(0.6f, 0.7f, 0.8f, 0.9f, 1f, 1.2f, 1.5f)
     }
 }

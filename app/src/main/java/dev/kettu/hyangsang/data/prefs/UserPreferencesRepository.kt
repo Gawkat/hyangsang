@@ -30,6 +30,7 @@ class UserPreferencesRepository(private val context: Context) {
         val READER_LINE_SPACING = floatPreferencesKey("reader_line_spacing")
         val READER_MARGIN = stringPreferencesKey("reader_margin")
         val READER_BOOK_PARAGRAPHS = stringPreferencesKey("reader_book_paragraphs")
+        val READER_SPEECH_RATE = floatPreferencesKey("reader_speech_rate")
         val READING_SPEED = stringPreferencesKey("reading_speed")
         val SHOW_UNREAD_COUNTS = booleanPreferencesKey("show_unread_counts")
         val CONTENT_RETENTION = stringPreferencesKey("content_retention")
@@ -59,7 +60,8 @@ class UserPreferencesRepository(private val context: Context) {
             fontWeight = enumOrDefault(preferences[Keys.READER_FONT_WEIGHT], ReaderFontWeight.REGULAR),
             lineSpacing = preferences[Keys.READER_LINE_SPACING] ?: ReaderSettings.DEFAULT_LINE_SPACING,
             margin = enumOrDefault(preferences[Keys.READER_MARGIN], ReaderMargin.NORMAL),
-            bookParagraphs = enumOrDefault(preferences[Keys.READER_BOOK_PARAGRAPHS], BookParagraphs.INDENTED)
+            bookParagraphs = enumOrDefault(preferences[Keys.READER_BOOK_PARAGRAPHS], BookParagraphs.INDENTED),
+            speechRate = preferences[Keys.READER_SPEECH_RATE] ?: ReaderSettings.DEFAULT_SPEECH_RATE
         )
     }.distinctUntilChanged()
 
@@ -170,6 +172,7 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.READER_LINE_SPACING] = settings.lineSpacing
             it[Keys.READER_MARGIN] = settings.margin.name
             it[Keys.READER_BOOK_PARAGRAPHS] = settings.bookParagraphs.name
+            it[Keys.READER_SPEECH_RATE] = settings.speechRate
         }
     }
 
