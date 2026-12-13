@@ -1,5 +1,6 @@
 package dev.kettu.hyangsang
 
+import dev.kettu.hyangsang.playback.SpeechPlayback
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -54,6 +55,9 @@ class AppContainer(private val context: Context) {
     val rssFeedService: RssFeedService by lazy {
         retrofit.create(RssFeedService::class.java)
     }
+
+    /** Reading articles aloud, kept for as long as the app runs. */
+    val speechPlayback: SpeechPlayback by lazy { SpeechPlayback(context) }
 
     val articleRepository: ArticleRepository by lazy {
         ArticleRepository(database.articleDao())

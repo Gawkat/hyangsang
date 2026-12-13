@@ -41,13 +41,17 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.prefs.ReaderSettings
+import dev.kettu.hyangsang.playback.SpeechState
 
 /** Controls for reading the text aloud, shown under it while listening. */
 @Composable
 fun ListenBar(
-    speech: ArticleSpeech,
+    state: SpeechState,
     rate: Float,
     onRateChange: (Float) -> Unit,
+    onPlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -63,8 +67,8 @@ fun ListenBar(
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
-            when (speech.status) {
-                ArticleSpeech.Status.UNAVAILABLE -> {
+            when (state.status) {
+                SpeechState.Status.UNAVAILABLE -> {
                     Text(
                         text = stringResource(R.string.listen_no_voice),
                         style = MaterialTheme.typography.bodyMedium,
@@ -88,31 +92,31 @@ fun ListenBar(
                         SpeedButton(rate = rate, onRateChange = onRateChange)
                     }
                     Box(modifier = Modifier.weight(1f))
-                    IconButton(onClick = speech::previous) {
+                    IconButton(onClick = onPrevious) {
                         Icon(
                             Icons.Filled.SkipPrevious,
                             contentDescription = stringResource(R.string.listen_previous_sentence)
                         )
                     }
                     FilledIconButton(
-                        onClick = { if (speech.isPlaying) speech.pause() else speech.play() },
-                        enabled = speech.status == ArticleSpeech.Status.READY
+                        onClick = onPlayPause,
+                        enabled = state.status == SpeechState.Status.READY
                     ) {
-                        if (speech.status == ArticleSpeech.Status.LOADING) {
+                        if (state.status == SpeechState.Status.LOADING) {
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(20.dp)
                             )
                         } else {
                             Icon(
-                                if (speech.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                if (state.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                                 contentDescription = stringResource(
-                                    if (speech.isPlaying) R.string.listen_pause else R.string.listen_play
+                                    if (state.isPlaying) R.string.listen_pause else R.string.listen_play
                                 )
                             )
                         }
                     }
-                    IconButton(onClick = speech::next) {
+                    IconButton(onClick = onNext) {
                         Icon(
                             Icons.Filled.SkipNext,
                             contentDescription = stringResource(R.string.listen_next_sentence)

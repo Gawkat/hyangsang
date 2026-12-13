@@ -1,5 +1,6 @@
 package dev.kettu.hyangsang
 
+import dev.kettu.hyangsang.playback.SpeechPlayback
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -198,6 +199,7 @@ class MainActivity : AppCompatActivity() {
                             booksViewModel = booksViewModel,
                             prefsRepository = prefsRepository,
                             lookupReportRepository = app.container.lookupReportRepository,
+                            speechPlayback = app.container.speechPlayback,
                             articleViewModel = articleViewModel,
                             dictionaryViewModel = dictionaryViewModel,
                             vocabularyViewModel = vocabularyViewModel,
@@ -289,6 +291,7 @@ fun MainApp(
     booksViewModel: BooksViewModel,
     prefsRepository: UserPreferencesRepository,
     lookupReportRepository: LookupReportRepository,
+    speechPlayback: SpeechPlayback,
     articleViewModel: ArticleViewModel,
     dictionaryViewModel: DictionaryViewModel,
     vocabularyViewModel: VocabularyViewModel,
@@ -657,7 +660,8 @@ fun MainApp(
                         onMoreTextSettingsClick = {
                             entry.ifResumed { navController.navigate(Routes.TEXT_LAYOUT) }
                         },
-                        collectLookupReports = collectLookupReports
+                        collectLookupReports = collectLookupReports,
+                        speechPlayback = speechPlayback
                     )
                 }
                 composable(Routes.TEXT_LAYOUT) { entry ->
@@ -782,7 +786,8 @@ fun ReaderRoute(
     currentTheme: String,
     onThemeChange: (String) -> Unit,
     onMoreTextSettingsClick: () -> Unit,
-    collectLookupReports: Boolean
+    collectLookupReports: Boolean,
+    speechPlayback: SpeechPlayback
 ) {
     val uiState by articleViewModel.currentArticleState.collectAsState()
 
@@ -825,7 +830,8 @@ fun ReaderRoute(
                     articleViewModel.onPositionChange(article.id, block, progress)
                 },
                 onEndOfArticle = { articleViewModel.onEndOfArticle(article.id, it) },
-                collectLookupReports = collectLookupReports
+                collectLookupReports = collectLookupReports,
+                speechPlayback = speechPlayback
             )
         }
     }

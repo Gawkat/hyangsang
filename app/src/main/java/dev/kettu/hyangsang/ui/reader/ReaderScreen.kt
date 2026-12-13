@@ -65,6 +65,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.kettu.hyangsang.playback.SpeechPlayback
+import dev.kettu.hyangsang.ui.components.sourceLabel
 import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.defaults.DefaultCategory
 import dev.kettu.hyangsang.data.defaults.DefaultSource
@@ -114,7 +116,8 @@ fun ReaderScreen(
     onPositionChange: (blockIndex: Int, progress: Float) -> Unit,
     onEndOfArticle: (blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
-    collectLookupReports: Boolean = false
+    collectLookupReports: Boolean = false,
+    speechPlayback: SpeechPlayback? = null
 ) {
     val lookupResult by dictionaryViewModel.lookupResult.collectAsState()
     val isLookingUp by dictionaryViewModel.isLookingUp.collectAsState()
@@ -156,7 +159,8 @@ fun ReaderScreen(
         onRetryDownloadClick = onRetryDownloadClick,
         onPositionChange = onPositionChange,
         onEndOfArticle = onEndOfArticle,
-        modifier = modifier
+        modifier = modifier,
+        speechPlayback = speechPlayback
     )
 }
 
@@ -184,7 +188,8 @@ fun ReaderContent(
     onPositionChange: (blockIndex: Int, progress: Float) -> Unit,
     onEndOfArticle: (blockIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
-    onReportLookup: ((shown: DictionaryWithSenses?, picked: DictionaryWithSenses?, note: String) -> Unit)? = null
+    onReportLookup: ((shown: DictionaryWithSenses?, picked: DictionaryWithSenses?, note: String) -> Unit)? = null,
+    speechPlayback: SpeechPlayback? = null
 ) {
     val article = articleWithFeed.article
     val contentBlocks = article.content.orEmpty()
@@ -223,16 +228,20 @@ fun ReaderContent(
     }
     val currentOnPositionChange by rememberUpdatedState(onPositionChange)
 
-    // Reading aloud, from where the screen is, with the sentence being read highlighted
-    var listening by rememberSaveable(article.id) { mutableStateOf(false) }
-    val speech = if (listening && contentBlocks.isNotEmpty()) rememberArticleSpeech(contentBlocks) else null
-    LaunchedEffect(speech, readerSettings.speechRate) {
-        speech?.setRate(readerSettings.speechRate)
+    // Reading aloud, with the sentence being read highlighted. The playback outlives the screen,
+    // so this article may already be being read when it opens
+    val speechState = speechPlayback?.state?.collectAsState()?.value
+    val listening = speechState?.articleId == article.id
+    val speech = if (listening) speechState else null
+    val sourceName = sourceLabel(articleWithFeed.feed, article.sourceUrl)
+    LaunchedEffect(listening, readerSettings.speechRate) {
+        if (listening) speechPlayback?.setRate(readerSettings.speechRate)
     }
-    LaunchedEffect(speech) {
-        speech ?: return@LaunchedEffect
-        speech.startFrom(firstVisibleBlock)
-        speech.play()
+    // A reload with other content leaves nothing to follow along with
+    LaunchedEffect(listening, contentBlocks) {
+        if (listening && speechPlayback?.isReading(article.id, contentBlocks) == false) {
+            speechPlayback.close()
+        }
     }
     // Keeps the sentence being read on screen
     val spokenBlock = speech?.current?.blockIndex
@@ -247,7 +256,7 @@ fun ReaderContent(
     }
     // A word looked up while listening is a moment to stop and read
     LaunchedEffect(lookup.showSheet) {
-        if (lookup.showSheet) speech?.pause()
+        if (lookup.showSheet && listening) speechPlayback?.pause()
     }
 
     // Stored once the list rests, and when the reader closes before it has
@@ -327,7 +336,7 @@ fun ReaderContent(
                         // Material's top app bar fits three actions; the rest go in the overflow menu.
                         // Pasted text has nothing to open or reload, and no feed to describe
                         val sourceUrl = article.sourceUrl
-                        if (sourceUrl != null || contentBlocks.isNotEmpty()) Box {
+                        if (sourceUrl != null || (speechPlayback != null && contentBlocks.isNotEmpty())) Box {
                             IconButton(onClick = { showMenu = true }) {
                                 Icon(
                                     Icons.Filled.MoreVert,
@@ -335,7 +344,7 @@ fun ReaderContent(
                                 )
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                if (contentBlocks.isNotEmpty()) {
+                                if (speechPlayback != null && contentBlocks.isNotEmpty()) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.listen)) },
                                         leadingIcon = {
@@ -344,7 +353,15 @@ fun ReaderContent(
                                         enabled = !listening,
                                         onClick = {
                                             showMenu = false
-                                            listening = true
+                                            speechPlayback.open(
+                                                articleId = article.id,
+                                                title = displayTitle(article.title, article.sourceUrl),
+                                                source = sourceName,
+                                                blocks = contentBlocks,
+                                                fromBlock = firstVisibleBlock,
+                                                rate = readerSettings.speechRate
+                                            )
+                                            speechPlayback.play()
                                         }
                                     )
                                 }
@@ -404,12 +421,17 @@ fun ReaderContent(
             }
         },
         bottomBar = {
-            if (speech != null) {
+            if (speech != null && speechPlayback != null) {
                 ListenBar(
-                    speech = speech,
+                    state = speech,
                     rate = readerSettings.speechRate,
                     onRateChange = { onReaderSettingsChange(readerSettings.copy(speechRate = it)) },
-                    onClose = { listening = false }
+                    onPlayPause = {
+                        if (speech.isPlaying) speechPlayback.pause() else speechPlayback.play()
+                    },
+                    onPrevious = speechPlayback::previous,
+                    onNext = speechPlayback::next,
+                    onClose = speechPlayback::close
                 )
             }
         },
