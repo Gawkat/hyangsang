@@ -22,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.kettu.hyangsang.R
@@ -56,6 +58,7 @@ fun ListenBar(
     state: SpeechState,
     rate: Float,
     onRateChange: (Float) -> Unit,
+    onVoiceChange: (String) -> Unit,
     onPlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -112,7 +115,13 @@ fun ListenBar(
 
                     else -> {
                         Box(modifier = Modifier.width(SIDE_SLOT_WIDTH)) {
-                            SpeedButton(rate = rate, onRateChange = onRateChange)
+                            SpeedButton(
+                                rate = rate,
+                                onRateChange = onRateChange,
+                                voices = state.voices,
+                                voice = state.voice,
+                                onVoiceChange = onVoiceChange
+                            )
                         }
                         Box(modifier = Modifier.weight(1f))
                         IconButton(onClick = onPrevious) {
@@ -162,10 +171,18 @@ fun ListenBar(
     }
 }
 
+// The speed, and the voice when there's more than one to choose from
 @Composable
-private fun SpeedButton(rate: Float, onRateChange: (Float) -> Unit) {
+private fun SpeedButton(
+    rate: Float,
+    onRateChange: (Float) -> Unit,
+    voices: List<String>,
+    voice: String?,
+    onVoiceChange: (String) -> Unit
+) {
     var showMenu by remember { mutableStateOf(false) }
     val description = stringResource(R.string.listen_speed, formatRate(rate))
+    val chooseVoice = voices.size > 1
     Box {
         TextButton(
             onClick = { showMenu = true },
@@ -174,23 +191,54 @@ private fun SpeedButton(rate: Float, onRateChange: (Float) -> Unit) {
             Text(formatRate(rate))
         }
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            if (chooseVoice) MenuHeading(stringResource(R.string.listen_speed_heading))
             for (option in ReaderSettings.SPEECH_RATES) {
                 DropdownMenuItem(
                     text = { Text(formatRate(option)) },
-                    trailingIcon = if (option == rate) {
-                        { Icon(Icons.Filled.Check, contentDescription = null) }
-                    } else {
-                        null
-                    },
+                    trailingIcon = checkIf(option == rate),
                     onClick = {
                         showMenu = false
                         onRateChange(option)
                     }
                 )
             }
+            if (chooseVoice) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                MenuHeading(stringResource(R.string.listen_voice_heading))
+                // Numbered, since the engine's names for them mean nothing to a reader
+                voices.forEachIndexed { index, name ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.listen_voice_number, index + 1)) },
+                        trailingIcon = checkIf(name == voice),
+                        onClick = {
+                            showMenu = false
+                            onVoiceChange(name)
+                        }
+                    )
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun MenuHeading(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { heading() }
+    )
+}
+
+private fun checkIf(checked: Boolean): (@Composable () -> Unit)? =
+    if (checked) {
+        { Icon(Icons.Filled.Check, contentDescription = null) }
+    } else {
+        null
+    }
 
 private val SIDE_SLOT_WIDTH = 72.dp
 

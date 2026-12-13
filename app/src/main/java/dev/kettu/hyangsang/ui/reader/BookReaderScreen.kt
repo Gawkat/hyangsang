@@ -179,7 +179,12 @@ fun BookReaderScreen(
         val item = viewModel.speechItem(currentBook, chapter) { index, title ->
             title?.takeIf { it.isNotBlank() } ?: chapterNumber.format(index + 1)
         }
-        playback.open(item, fromBlock = fromBlock, rate = readerSettings.speechRate)
+        playback.open(
+            item,
+            fromBlock = fromBlock,
+            rate = readerSettings.speechRate,
+            voice = readerSettings.speechVoice
+        )
     }
     val readFrom: ((blockIndex: Int, offset: Int) -> Unit)? = speechPlayback
         ?.takeIf { chapter.content.isNotEmpty() }
@@ -190,8 +195,11 @@ fun BookReaderScreen(
                 onReadFromHintDone?.invoke()
             }
         }
-    LaunchedEffect(listening, readerSettings.speechRate) {
-        if (listening) speechPlayback?.setRate(readerSettings.speechRate)
+    LaunchedEffect(listening, readerSettings.speechRate, readerSettings.speechVoice) {
+        if (listening) {
+            speechPlayback?.setRate(readerSettings.speechRate)
+            speechPlayback?.setVoice(readerSettings.speechVoice)
+        }
     }
     // A book parsed again leaves nothing to follow along with
     LaunchedEffect(listening, chapter.content) {
@@ -314,6 +322,7 @@ fun BookReaderScreen(
                     state = speech,
                     rate = readerSettings.speechRate,
                     onRateChange = { onReaderSettingsChange(readerSettings.copy(speechRate = it)) },
+                    onVoiceChange = { onReaderSettingsChange(readerSettings.copy(speechVoice = it)) },
                     onPlayPause = {
                         if (speech.isPlaying) speechPlayback.pause() else speechPlayback.play()
                     },

@@ -19,7 +19,9 @@ data class ReaderSettings(
     val margin: ReaderMargin = ReaderMargin.NORMAL,
     val bookParagraphs: BookParagraphs = BookParagraphs.INDENTED,
     // How fast text is read aloud, as a multiple of the speech engine's normal rate
-    val speechRate: Float = DEFAULT_SPEECH_RATE
+    val speechRate: Float = DEFAULT_SPEECH_RATE,
+    // The name of the voice to read aloud with, or null for the default
+    val speechVoice: String? = null
 ) {
     companion object {
         const val DEFAULT_TEXT_SIZE = 20

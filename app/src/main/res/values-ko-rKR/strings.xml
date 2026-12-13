@@ -26,6 +26,9 @@
     <string name="listen_next_sentence">다음 문장</string>
     <string name="listen_stop">듣기 끝내기</string>
     <string name="listen_speed">속도: %1$s</string>
+    <string name="listen_speed_heading">속도</string>
+    <string name="listen_voice_heading">음성</string>
+    <string name="listen_voice_number">음성 %1$d</string>
     <string name="listen_no_voice">오프라인으로 쓸 수 있는 한국어 음성이 설치되어 있지 않습니다.</string>
     <string name="listen_voice_settings">음성 설정</string>
     <string name="listen_read_from_hint">문장을 길게 누르면 그 문장부터 읽습니다.</string>

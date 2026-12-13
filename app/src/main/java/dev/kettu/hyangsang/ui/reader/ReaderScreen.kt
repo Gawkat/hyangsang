@@ -251,10 +251,14 @@ fun ReaderContent(
             blocks = contentBlocks
         ),
         fromBlock = fromBlock,
-        rate = readerSettings.speechRate
+        rate = readerSettings.speechRate,
+        voice = readerSettings.speechVoice
     )
-    LaunchedEffect(listening, readerSettings.speechRate) {
-        if (listening) speechPlayback?.setRate(readerSettings.speechRate)
+    LaunchedEffect(listening, readerSettings.speechRate, readerSettings.speechVoice) {
+        if (listening) {
+            speechPlayback?.setRate(readerSettings.speechRate)
+            speechPlayback?.setVoice(readerSettings.speechVoice)
+        }
     }
     // A reload with other content leaves nothing to follow along with
     LaunchedEffect(listening, contentBlocks) {
@@ -436,6 +440,7 @@ fun ReaderContent(
                     state = speech,
                     rate = readerSettings.speechRate,
                     onRateChange = { onReaderSettingsChange(readerSettings.copy(speechRate = it)) },
+                    onVoiceChange = { onReaderSettingsChange(readerSettings.copy(speechVoice = it)) },
                     onPlayPause = {
                         if (speech.isPlaying) speechPlayback.pause() else speechPlayback.play()
                     },
