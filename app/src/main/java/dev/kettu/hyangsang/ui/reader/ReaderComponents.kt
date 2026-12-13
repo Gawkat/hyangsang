@@ -13,9 +13,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -184,7 +186,8 @@ internal class WordRanges(val starts: IntArray, val ends: IntArray) {
  * Renders [text] as a single [Text] where every word is tappable.
  *
  * Here the whole paragraph is laid out once, and a single tap handler maps the
- * tap position to a character offset and from there to the word.
+ * tap position to a character offset and from there to the word. [onLongPress] gets the
+ * offset of a long press.
  */
 @Composable
 fun ClickableText(
@@ -197,6 +200,7 @@ fun ClickableText(
     spans: List<ContentSpan> = emptyList(),
     onNoteClick: ((String) -> Unit)? = null,
     spoken: SpokenRanges? = null,
+    onLongPress: ((offset: Int) -> Unit)? = null,
 ) {
     val wordRanges = remember(text) { WordRanges.of(text) }
     val highlight = SpanStyle(
@@ -228,6 +232,17 @@ fun ClickableText(
     val currentOnWordClick by rememberUpdatedState(onWordClick)
     val currentOnNoteClick by rememberUpdatedState(onNoteClick)
     val currentTextId by rememberUpdatedState(textId)
+    val currentOnLongPress by rememberUpdatedState(onLongPress)
+    val haptics = LocalHapticFeedback.current
+
+    // The offset of the character at position, or null beside or below the text, where
+    // getOffsetForPosition would otherwise snap to the nearest character
+    fun offsetAt(layout: TextLayoutResult, position: Offset): Int? {
+        if (position.y < 0f || position.y > layout.size.height) return null
+        val line = layout.getLineForVerticalPosition(position.y)
+        if (position.x < layout.getLineLeft(line) || position.x > layout.getLineRight(line)) return null
+        return layout.getOffsetForPosition(position)
+    }
 
     Text(
         text = annotatedText,
@@ -235,19 +250,20 @@ fun ClickableText(
         onTextLayout = { textLayout = it },
         modifier = modifier
             .onPlaced { coordinates.value = it }
-            .pointerInput(text, spans) {
-                detectTapGestures { position ->
-                    val layout = textLayout ?: return@detectTapGestures
-
-                    // Ignore taps below the last line or beside the text on a line
-                    // (getOffsetForPosition would otherwise snap to the nearest character).
-                    if (position.y < 0f || position.y > layout.size.height) return@detectTapGestures
-                    val line = layout.getLineForVerticalPosition(position.y)
-                    if (position.x < layout.getLineLeft(line) || position.x > layout.getLineRight(line)) {
-                        return@detectTapGestures
+            .pointerInput(text, spans, onLongPress != null) {
+                detectTapGestures(
+                    onLongPress = if (onLongPress == null) null else { position ->
+                        val layout = textLayout
+                        val offset = layout?.let { offsetAt(it, position) }
+                        if (offset != null) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnLongPress?.invoke(offset)
+                        }
                     }
-
-                    val offset = layout.getOffsetForPosition(position)
+                ) { position ->
+                    val layout = textLayout ?: return@detectTapGestures
+                    val offset = offsetAt(layout, position) ?: return@detectTapGestures
+                    val line = layout.getLineForVerticalPosition(position.y)
                     // A footnote marker shows its note rather than looking up the number
                     val note = spans.firstOrNull { it.type == SpanType.NOTE && offset in it.start until it.end }?.note
                     val onNote = currentOnNoteClick
@@ -326,7 +342,8 @@ fun ParagraphContent(
     style: TextStyle,
     onWordClick: (WordSelection, String) -> Unit,
     onNoteClick: ((String) -> Unit)? = null,
-    spoken: SpokenRanges? = null
+    spoken: SpokenRanges? = null,
+    onLongPress: ((offset: Int) -> Unit)? = null
 ) {
     ClickableText(
         text = textBlock.text,
@@ -337,6 +354,7 @@ fun ParagraphContent(
         style = style,
         onNoteClick = onNoteClick,
         spoken = spoken,
+        onLongPress = onLongPress,
         modifier = Modifier.fillMaxWidth()
     )
 }
