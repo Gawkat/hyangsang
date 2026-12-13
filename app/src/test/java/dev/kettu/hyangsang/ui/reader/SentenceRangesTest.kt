@@ -1,6 +1,7 @@
 package dev.kettu.hyangsang.ui.reader
 
 import dev.kettu.hyangsang.parser.ContentBlock
+import dev.kettu.hyangsang.playback.spokenSentences
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -46,6 +47,8 @@ class SentenceRangesTest {
             ContentBlock.Text("하나. 둘."),
             ContentBlock.Footer("저작권자")
         )
-        assertEquals(listOf(0, 2, 2), spokenSentences(blocks).map { it.blockIndex })
+        val sentences = spokenSentences(blocks)
+        assertEquals(listOf(0, 2, 2), sentences.map { it.blockIndex })
+        assertEquals(listOf("제목", "하나.", "둘."), sentences.map { it.text })
     }
 }
