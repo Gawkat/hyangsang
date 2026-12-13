@@ -71,7 +71,7 @@ fun ReaderTextSheet(
                     options = listOf(
                         "Light" to stringResource(R.string.theme_light),
                         "Dark" to stringResource(R.string.theme_dark),
-                        "System default" to stringResource(R.string.theme_auto)
+                        "System default" to stringResource(R.string.theme_system)
                     ),
                     selected = currentTheme,
                     onSelect = onThemeChange

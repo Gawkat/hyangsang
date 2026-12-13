@@ -196,10 +196,9 @@ private fun ContinueReadingCard(book: BookWithChapter, coverFile: File?, onClick
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.continue_reading).uppercase(),
+                    text = stringResource(R.string.continue_reading),
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = book.book.title,

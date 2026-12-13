@@ -99,7 +99,7 @@
     <string name="imported_empty_title">가져온 글이 없습니다</string>
     <string name="imported_empty_body">다른 앱에서 링크나 글을 향상으로 공유하거나, +를 눌러 붙여넣으세요.</string>
     <string name="books_empty_title">책이 없습니다</string>
-    <string name="books_empty_body">EPUB 파일을 가져와 여기에서 읽고, 모르는 단어는 눌러서 바로 사전을 찾아보세요.</string>
+    <string name="books_empty_body">EPUB 파일을 가져와 여기에서 읽으세요.</string>
     <string name="books_empty_drm">전자책 서점에서 산 책은 대부분 복제 방지(DRM)가 걸려 있어 열 수 없습니다.</string>
     <string name="add_epub_file">EPUB 파일 추가</string>
     <string name="continue_reading">이어서 읽기</string>
@@ -141,7 +141,7 @@
     <string name="book_already_imported">이미 서재에 있는 책입니다. 다시 가져오면 사본이 하나 더 추가됩니다.</string>
     <string name="untitled_book">제목 없는 책</string>
     <string name="import_drm_title">복제 방지된 책입니다</string>
-    <string name="import_drm_body">DRM이 걸려 있어 책을 판매한 서점의 앱에서만 열 수 있으므로 향상에서는 열 수 없습니다. 저작권이 만료된 책이나 직접 만든 파일처럼 DRM이 없는 EPUB 파일은 열 수 있습니다.</string>
+    <string name="import_drm_body">DRM이 걸려 있어 책을 판매한 서점의 앱에서만 열 수 있습니다. 저작권이 만료된 책이나 직접 만든 파일처럼 DRM이 없는 EPUB 파일은 열 수 있습니다.</string>
     <string name="import_fixed_layout_title">페이지가 고정된 책입니다</string>
     <string name="import_fixed_layout_body">만화나 그림책은 페이지가 고정되어 있어 글을 눌러 찾아볼 수 있는 단어로 바꿀 수 없습니다. 향상에서는 화면에 맞춰 글이 다시 배치되는 EPUB만 열 수 있습니다.</string>
     <string name="import_no_text_title">글이 없는 책입니다</string>
@@ -178,8 +178,8 @@
     <string name="reading_chapter">읽는 중 · %1$s</string>
     <string name="end_of_chapter">%1$d장 끝</string>
     <string name="next_chapter">다음 · %1$d장</string>
-    <string name="previous_chapter">이전: %1$s</string>
-    <string name="end_of_book">책을 끝까지 읽었습니다.</string>
+    <string name="previous_chapter">이전 · %1$s</string>
+    <string name="end_of_book">책 끝</string>
     <string name="back_to_library">서재로 돌아가기</string>
     <string name="note_title">주석</string>
     <string name="add_text_title">글 추가</string>
@@ -235,7 +235,7 @@
     </plurals>
     <string name="report_issue_summary">GitHub에서 열기</string>
     <string name="unread_only">읽지 않은 기사만</string>
-    <string name="no_unread_articles">모든 기사를 읽었습니다.</string>
+    <string name="no_unread_articles">읽지 않은 기사가 없습니다</string>
     <string name="today">오늘</string>
     <string name="yesterday">어제</string>
     <string name="date_unknown">날짜 없음</string>
@@ -375,7 +375,6 @@
     <string name="book_paragraphs_label">책 문단</string>
     <string name="paragraphs_indented">들여쓰기</string>
     <string name="paragraphs_spaced">문단 간격</string>
-    <string name="theme_auto">자동</string>
     <string name="reset_defaults">기본값으로 재설정</string>
     <string name="reading_time_and_words">약 %1$s · %2$s</string>
     <plurals name="reading_time">
@@ -392,7 +391,6 @@
         <item quantity="other">예문 %1$d개 보기</item>
     </plurals>
     <string name="not_right_meaning">찾는 뜻이 아닌가요?</string>
-    <string name="lookup_online_hint">온라인 사전에서 찾아보세요.</string>
     <string name="search_web_dictionary">“%1$s” 웹 사전 검색</string>
     <string name="report_lookup">잘못된 결과 신고</string>
     <string name="report_lookup_body">단어와 문장, 사전에 표시된 결과를 저장합니다. 저장한 결과는 설정에서 공유할 수 있습니다.</string>

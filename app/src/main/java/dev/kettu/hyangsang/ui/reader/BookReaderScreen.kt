@@ -333,10 +333,9 @@ private fun chapterTitle(index: Int, title: String?): String =
 private fun ChapterHeader(book: Book, chapter: BookChapter, lookup: WordLookup, layout: ReaderLayout) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = stringResource(R.string.book_and_chapter, book.title, chapter.chapterIndex + 1).uppercase(),
+            text = stringResource(R.string.book_and_chapter, book.title, chapter.chapterIndex + 1),
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
@@ -410,9 +409,8 @@ private fun ChapterEnd(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(20.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.next_chapter, next.chapterIndex + 1).uppercase(),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
+                            text = stringResource(R.string.next_chapter, next.chapterIndex + 1),
+                            style = MaterialTheme.typography.labelMedium
                         )
                         Text(
                             text = chapterTitle(next.chapterIndex, next.title),
