@@ -51,6 +51,8 @@ data class SpeechState(
     val currentIndex: Int = -1,
     // The word being read, as a range in the current sentence's block, if the engine reports it
     val currentWord: TextRange? = null,
+    // Whether the engine has reported the words it reads, which not every engine does
+    val reportsWords: Boolean = false,
     // Whether reading is wanted, including while the engine is still starting
     val isPlaying: Boolean = false,
     val status: Status = Status.IDLE
@@ -136,6 +138,7 @@ class SpeechPlayback(context: Context) {
             source = source,
             sentences = sentences,
             currentIndex = sentences.indexOfFirst { it.blockIndex >= fromBlock }.coerceAtLeast(0),
+            reportsWords = _state.value.reportsWords && tts != null,
             status = status
         )
         if (tts == null) tts = TextToSpeech(appContext) { status -> main.post { onInit(status) } }
@@ -352,7 +355,7 @@ class SpeechPlayback(context: Context) {
             onMain(utteranceId) { index ->
                 _state.update { state ->
                     val offset = state.sentences.getOrNull(index)?.range?.start ?: return@update state
-                    state.copy(currentWord = TextRange(offset + start, offset + end))
+                    state.copy(currentWord = TextRange(offset + start, offset + end), reportsWords = true)
                 }
             }
         }
