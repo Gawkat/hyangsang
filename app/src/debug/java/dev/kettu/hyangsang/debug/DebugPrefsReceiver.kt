@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 /**
  * Sets stored settings from adb, for testing. Only in debug builds:
  *
- *     adb shell am broadcast -n dev.kettu.hyangsang/.debug.DebugPrefsReceiver --ei default_feeds_seen 1
+ *     adb shell am broadcast -n dev.kettu.hyangsang.debug/dev.kettu.hyangsang.debug.DebugPrefsReceiver --ei default_feeds_seen 1
  *
  * Without the extra, the stored version is cleared, as for users from before it was stored.
  */
