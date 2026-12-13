@@ -86,6 +86,10 @@
     <string name="open_feed_drawer">피드 및 카테고리 열기</string>
     <string name="clear_search">검색어 지우기</string>
     <string name="no_articles">아직 기사가 없습니다. 아래로 당겨 새로고침하세요.</string>
+    <string name="fetching_articles">기사를 가져오는 중…</string>
+    <plurals name="new_articles">
+        <item quantity="other">새 기사 %1$d개</item>
+    </plurals>
     <string name="no_search_results">검색 결과가 없습니다.</string>
     <plurals name="search_result_count">
         <item quantity="other">기사 %1$d개</item>
@@ -239,6 +243,7 @@
     <string name="today">오늘</string>
     <string name="yesterday">어제</string>
     <string name="date_unknown">날짜 없음</string>
+    <string name="feeds_updating">피드 업데이트 중 (%1$d/%2$d)</string>
     <string name="feeds_updated_ago">%1$s 업데이트됨</string>
     <plurals name="feeds_failed_count">
         <item quantity="other">피드 %1$d개 업데이트 실패</item>

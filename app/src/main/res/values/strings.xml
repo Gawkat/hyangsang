@@ -48,6 +48,11 @@
     <string name="open_feed_drawer">Open feeds and categories</string>
     <string name="clear_search">Clear search</string>
     <string name="no_articles">No articles here yet. Pull down to refresh.</string>
+    <string name="fetching_articles">Fetching articles…</string>
+    <plurals name="new_articles">
+        <item quantity="one">%1$d new article</item>
+        <item quantity="other">%1$d new articles</item>
+    </plurals>
     <string name="no_search_results">No articles match your search.</string>
     <plurals name="search_result_count">
         <item quantity="one">%1$d article</item>
@@ -212,6 +217,7 @@
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="date_unknown">Undated</string>
+    <string name="feeds_updating">Updating feeds (%1$d of %2$d)</string>
     <string name="feeds_updated_ago">Updated %1$s</string>
     <plurals name="feeds_failed_count">
         <item quantity="one">%1$d feed couldn\'t update</item>

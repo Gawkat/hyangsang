@@ -9,6 +9,7 @@ import dev.kettu.hyangsang.data.defaults.DefaultFeed
 import dev.kettu.hyangsang.data.local.entity.RssFeed
 import dev.kettu.hyangsang.data.prefs.UserPreferencesRepository
 import dev.kettu.hyangsang.data.repository.FeedCheckResult
+import dev.kettu.hyangsang.data.repository.FeedRefreshProgress
 import dev.kettu.hyangsang.data.repository.RssFeedRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,9 @@ class RssFeedViewModel(
     // Feeds being refreshed on their own or by category, rather than by a refresh of all feeds
     private val _refreshingFeedIds = MutableStateFlow<Set<Long>>(emptySet())
     val refreshingFeedIds: StateFlow<Set<Long>> = _refreshingFeedIds.asStateFlow()
+
+    // How far the feed fetches running now have got, whoever started them
+    val refreshProgress: StateFlow<FeedRefreshProgress?> = rssFeedRepository.refreshProgress
 
     val feeds: StateFlow<List<RssFeed>> = rssFeedRepository.allFeeds.stateIn(
         scope = viewModelScope,
