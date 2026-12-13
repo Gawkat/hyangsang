@@ -18,20 +18,36 @@ import androidx.compose.ui.text.TextRange
 import androidx.core.content.ContextCompat
 import dev.kettu.hyangsang.parser.ContentBlock
 import dev.kettu.hyangsang.ui.reader.sentenceRanges
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 private const val TAG = "SpeechPlayback"
+
+/** The block index of an item's heading, which is read before its first block. */
+const val HEADING_BLOCK = -1
+
+// The silence before going on to the next item, such as a book's next chapter
+private const val NEXT_ITEM_PAUSE_MILLIS = 1500L
+
+// The silence after a heading, before the text under it
+private const val HEADING_PAUSE_MILLIS = 600L
 
 /** A sentence to read aloud: the content block it's in, its range in the block's text, and its text. */
 @Immutable
 data class SpokenSentence(val blockIndex: Int, val range: TextRange, val text: String)
 
-/** The sentences of the blocks that are read aloud: paragraphs and headings. */
-internal fun spokenSentences(blocks: List<ContentBlock>): List<SpokenSentence> =
-    blocks.flatMapIndexed { index, block ->
+/**
+ * The sentences of the blocks that are read aloud: paragraphs and headings, after [heading], which
+ * is in [HEADING_BLOCK].
+ */
+internal fun spokenSentences(blocks: List<ContentBlock>, heading: String? = null): List<SpokenSentence> =
+    headingSentences(heading) + blocks.flatMapIndexed { index, block ->
         val text = when (block) {
             is ContentBlock.Text -> block.text
             is ContentBlock.Heading -> block.text
@@ -40,12 +56,37 @@ internal fun spokenSentences(blocks: List<ContentBlock>): List<SpokenSentence> =
         sentenceRanges(text).map { SpokenSentence(index, it, text.substring(it.start, it.end)) }
     }
 
-/** What's being read aloud. [articleId] is null when nothing is. */
+private fun headingSentences(heading: String?): List<SpokenSentence> {
+    if (heading.isNullOrBlank()) return emptyList()
+    return sentenceRanges(heading).map { SpokenSentence(HEADING_BLOCK, it, heading.substring(it.start, it.end)) }
+}
+
+/** What's read aloud: an article, or a chapter of a book. */
+sealed interface SpeechSource {
+    data class Article(val id: Long) : SpeechSource
+    data class BookChapter(val bookId: Long, val chapterIndex: Int) : SpeechSource
+}
+
+/**
+ * Something to read aloud: its [title] and [subtitle] for the media controls, its content, a
+ * [heading] read before the content when reading starts from it, such as a chapter's title, and
+ * how to load what's read after it, such as a book's next chapter.
+ */
+class SpeechItem(
+    val source: SpeechSource,
+    val title: String,
+    val subtitle: String?,
+    val blocks: List<ContentBlock>,
+    val heading: String? = null,
+    val next: (suspend () -> SpeechItem?)? = null
+)
+
+/** What's being read aloud. [source] is null when nothing is. */
 @Immutable
 data class SpeechState(
-    val articleId: Long? = null,
+    val source: SpeechSource? = null,
     val title: String = "",
-    val source: String? = null,
+    val subtitle: String? = null,
     val sentences: List<SpokenSentence> = emptyList(),
     // The sentence being read, or the one reading resumes from. -1 once the end is reached
     val currentIndex: Int = -1,
@@ -63,21 +104,25 @@ data class SpeechState(
 }
 
 /**
- * Reads an article aloud a sentence at a time with the system's text-to-speech engine, using
+ * Reads an article or a book chapter aloud a sentence at a time with the system's text-to-speech engine, using
  * only a Korean voice that doesn't need the network. It lives as long as the app, so reading
  * carries on through screen rotation, other screens and the screen turning off, with
- * [SpeechService] keeping the app running and showing the media controls.
+ * [SpeechService] keeping the app running and showing the media controls. Once the end is
+ * reached, it goes on to what the item gives as next, so a book is read chapter after chapter.
  *
  * Only call it on the main thread.
  */
 class SpeechPlayback(context: Context) {
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
+    private val scope = MainScope()
 
     private val _state = MutableStateFlow(SpeechState())
     val state: StateFlow<SpeechState> = _state.asStateFlow()
 
     private var blocks: List<ContentBlock> = emptyList()
+    private var next: (suspend () -> SpeechItem?)? = null
+    private var loadingNext: Job? = null
     private var tts: TextToSpeech? = null
     private var rate = 1f
 
@@ -108,34 +153,30 @@ class SpeechPlayback(context: Context) {
     }
     private var noisyRegistered = false
 
-    /** Whether [blocks] are what's being read for [articleId]. */
-    fun isReading(articleId: Long, blocks: List<ContentBlock>): Boolean =
-        _state.value.articleId == articleId && this.blocks == blocks
+    /** Whether [blocks] are what's being read for [source]. */
+    fun isReading(source: SpeechSource, blocks: List<ContentBlock>): Boolean =
+        _state.value.source == source && this.blocks == blocks
 
     /**
-     * Gets ready to read an article from the first sentence in or after [fromBlock], or from where
-     * it was left if it's already the one being read.
+     * Gets ready to read [item] from the first sentence in or after [fromBlock], or from where
+     * it was left if it's already the one being read. [HEADING_BLOCK] starts from its heading.
      */
-    fun open(
-        articleId: Long,
-        title: String,
-        source: String?,
-        blocks: List<ContentBlock>,
-        fromBlock: Int,
-        rate: Float
-    ) {
+    fun open(item: SpeechItem, fromBlock: Int, rate: Float) {
         setRate(rate)
-        if (isReading(articleId, blocks)) return
+        if (isReading(item.source, item.blocks)) return
 
         stopSpeaking()
-        this.blocks = blocks
-        val sentences = spokenSentences(blocks)
+        loadingNext?.cancel()
+        loadingNext = null
+        blocks = item.blocks
+        next = item.next
+        val sentences = spokenSentences(item.blocks, item.heading)
         // A started engine is kept between articles, ready or not
         val status = if (tts != null) _state.value.status else SpeechState.Status.LOADING
         _state.value = SpeechState(
-            articleId = articleId,
-            title = title,
-            source = source,
+            source = item.source,
+            title = item.title,
+            subtitle = item.subtitle,
             sentences = sentences,
             currentIndex = sentences.indexOfFirst { it.blockIndex >= fromBlock }.coerceAtLeast(0),
             reportsWords = _state.value.reportsWords && tts != null,
@@ -184,9 +225,12 @@ class SpeechPlayback(context: Context) {
             .maxByOrNull { it.quality }
     }
 
-    fun play() {
+    fun play() = play(pauseMillis = 0)
+
+    // Starts reading after a silence of pauseMillis, which only applies when the engine is ready
+    private fun play(pauseMillis: Long) {
         val state = _state.value
-        if (state.articleId == null || state.sentences.isEmpty()) return
+        if (state.source == null || state.sentences.isEmpty()) return
         if (state.status == SpeechState.Status.UNAVAILABLE) return
         if (!requestFocus()) return
         if (state.status == SpeechState.Status.LOADING) {
@@ -194,7 +238,7 @@ class SpeechPlayback(context: Context) {
             return
         }
         // Starts over after the last sentence
-        speakFrom(if (state.currentIndex in state.sentences.indices) state.currentIndex else 0)
+        speakFrom(if (state.currentIndex in state.sentences.indices) state.currentIndex else 0, pauseMillis)
     }
 
     fun pause() {
@@ -236,10 +280,13 @@ class SpeechPlayback(context: Context) {
         tts?.shutdown()
         tts = null
         blocks = emptyList()
+        next = null
+        loadingNext?.cancel()
+        loadingNext = null
         _state.value = SpeechState()
     }
 
-    private fun speakFrom(index: Int) {
+    private fun speakFrom(index: Int, pauseMillis: Long = 0) {
         val engine = tts ?: return
         generation++
         engine.stop()
@@ -247,9 +294,15 @@ class SpeechPlayback(context: Context) {
         registerNoisyReceiver()
         // The whole rest of the article is queued, so the engine goes from one sentence to the
         // next without waiting on a callback
+        if (pauseMillis > 0) engine.playSilentUtterance(pauseMillis, TextToSpeech.QUEUE_ADD, "$generation:pause")
         val sentences = _state.value.sentences
         for (i in index until sentences.size) {
             engine.speak(sentences[i].text, TextToSpeech.QUEUE_ADD, null, "$generation:$i")
+            val beforeText = sentences[i].blockIndex == HEADING_BLOCK &&
+                sentences.getOrNull(i + 1)?.blockIndex?.let { it != HEADING_BLOCK } == true
+            if (beforeText) {
+                engine.playSilentUtterance(HEADING_PAUSE_MILLIS, TextToSpeech.QUEUE_ADD, "$generation:pause")
+            }
         }
     }
 
@@ -265,6 +318,43 @@ class SpeechPlayback(context: Context) {
     }
 
     private fun onFinished() {
+        val loadNext = next
+        if (loadNext != null) {
+            continueWith(loadNext)
+            return
+        }
+        stopAtEnd()
+    }
+
+    // Reads what comes next, as the same listening carries on
+    private fun continueWith(loadNext: suspend () -> SpeechItem?) {
+        val from = _state.value.source
+        loadingNext = scope.launch {
+            val item = try {
+                // Skipping what has nothing to read, such as a chapter of pictures
+                var item = loadNext()
+                while (item != null && spokenSentences(item.blocks).isEmpty()) item = item.next?.invoke()
+                item
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't load what's read next", e)
+                null
+            }
+            loadingNext = null
+            // Paused, stopped or something else opened meanwhile
+            val state = _state.value
+            if (state.source != from || !state.isPlaying) return@launch
+            if (item == null) {
+                stopAtEnd()
+                return@launch
+            }
+            open(item, fromBlock = HEADING_BLOCK, rate = rate)
+            play(NEXT_ITEM_PAUSE_MILLIS)
+        }
+    }
+
+    private fun stopAtEnd() {
         resumeOnFocusGain = false
         abandonFocus()
         unregisterNoisyReceiver()
@@ -325,7 +415,9 @@ class SpeechPlayback(context: Context) {
     }
 
     private fun onMain(utteranceId: String, action: (index: Int) -> Unit) {
-        val (gen, index) = utteranceId.split(':').map { it.toInt() }
+        val gen = utteranceId.substringBefore(':').toInt()
+        // Silences aren't sentences
+        val index = utteranceId.substringAfter(':').toIntOrNull() ?: return
         main.post { if (gen == generation) action(index) }
     }
 

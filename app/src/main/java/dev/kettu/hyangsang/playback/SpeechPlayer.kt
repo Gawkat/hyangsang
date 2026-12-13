@@ -23,7 +23,7 @@ class SpeechPlayer(
     looper: Looper
 ) : SimpleBasePlayer(looper) {
 
-    // Built once per article, since the state is read again for every sentence
+    // Built once per article or chapter, since the state is read again for every sentence
     private var playlistFor: SpeechState? = null
     private var playlist: List<MediaItemData> = emptyList()
 
@@ -39,7 +39,7 @@ class SpeechPlayer(
     override fun getState(): State {
         val speech = playback.state.value
         val builder = State.Builder().setAvailableCommands(COMMANDS)
-        if (speech.articleId == null || speech.sentences.isEmpty()) {
+        if (speech.source == null || speech.sentences.isEmpty()) {
             return builder.setPlaybackState(Player.STATE_IDLE).build()
         }
 
@@ -77,7 +77,7 @@ class SpeechPlayer(
 
     private fun playlistOf(speech: SpeechState): List<MediaItemData> {
         val cached = playlistFor
-        if (cached != null && cached.articleId == speech.articleId && cached.sentences === speech.sentences) {
+        if (cached != null && cached.source == speech.source && cached.sentences === speech.sentences) {
             return playlist
         }
         playlist = speech.sentences.mapIndexed { index, sentence -> itemData(speech, index, sentence.text) }
@@ -89,13 +89,18 @@ class SpeechPlayer(
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(speech.title)
-            .setAlbumTitle(speech.source)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_NEWS)
+            .setAlbumTitle(speech.subtitle)
+            .setMediaType(
+                when (speech.source) {
+                    is SpeechSource.BookChapter -> MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER
+                    else -> MediaMetadata.MEDIA_TYPE_NEWS
+                }
+            )
             .build()
         return MediaItemData.Builder(index)
             .setMediaItem(
                 MediaItem.Builder()
-                    .setMediaId("${speech.articleId}:$index")
+                    .setMediaId("${speech.source}:$index")
                     .setMediaMetadata(metadata)
                     .build()
             )

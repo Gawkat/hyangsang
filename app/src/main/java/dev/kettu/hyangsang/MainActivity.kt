@@ -2,6 +2,7 @@ package dev.kettu.hyangsang
 
 import dev.kettu.hyangsang.playback.SpeechPlayback
 import dev.kettu.hyangsang.playback.SpeechService
+import dev.kettu.hyangsang.playback.SpeechSource
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -110,8 +111,8 @@ class MainActivity : AppCompatActivity() {
     // An EPUB file opened or shared from another app, until the Library has started importing it
     private val sharedBook = MutableStateFlow<Uri?>(null)
 
-    // The article being read aloud, when its media controls were tapped, until the reader shows it
-    private val readingArticle = MutableStateFlow<Long?>(null)
+    // What's being read aloud, when its media controls were tapped, until the reader shows it
+    private val reading = MutableStateFlow<SpeechSource?>(null)
 
     // Feeds that were refreshed recently are skipped, so coming back to the app soon after
     // leaving it fetches nothing
@@ -200,8 +201,8 @@ class MainActivity : AppCompatActivity() {
                             onSharedTextHandled = { sharedText.value = null },
                             sharedBook = sharedBook.collectAsState().value,
                             onSharedBookHandled = { sharedBook.value = null },
-                            readingArticle = readingArticle.collectAsState().value,
-                            onReadingArticleShown = { readingArticle.value = null },
+                            reading = reading.collectAsState().value,
+                            onReadingShown = { reading.value = null },
                             booksViewModel = booksViewModel,
                             prefsRepository = prefsRepository,
                             lookupReportRepository = app.container.lookupReportRepository,
@@ -236,7 +237,7 @@ class MainActivity : AppCompatActivity() {
             // Reopened from recents, the intent is an old one
             if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
             val app = application as HyangsangApplication
-            readingArticle.value = app.container.speechPlayback.state.value.articleId
+            reading.value = app.container.speechPlayback.state.value.source
             return
         }
         readBook(intent)?.let {
@@ -301,8 +302,8 @@ fun MainApp(
     onSharedTextHandled: () -> Unit,
     sharedBook: Uri?,
     onSharedBookHandled: () -> Unit,
-    readingArticle: Long?,
-    onReadingArticleShown: () -> Unit,
+    reading: SpeechSource?,
+    onReadingShown: () -> Unit,
     booksViewModel: BooksViewModel,
     prefsRepository: UserPreferencesRepository,
     lookupReportRepository: LookupReportRepository,
@@ -428,14 +429,25 @@ fun MainApp(
         onSharedBookHandled()
     }
 
-    // The media controls of reading aloud open the article being read, unless it's already open
-    LaunchedEffect(readingArticle) {
-        val articleId = readingArticle ?: return@LaunchedEffect
+    // The media controls of reading aloud open what's being read, unless it's already open. A
+    // book's reader follows the chapters being read by itself
+    LaunchedEffect(reading) {
+        val source = reading ?: return@LaunchedEffect
         val current = navController.currentBackStackEntry
-        val showing = current?.destination?.route == Routes.READER &&
-            current.arguments?.getString("articleId")?.toLongOrNull() == articleId
-        if (!showing) navController.navigate(Routes.reader(articleId))
-        onReadingArticleShown()
+        val route = current?.destination?.route
+        fun argument(name: String) = current?.arguments?.getString(name)?.toLongOrNull()
+        when (source) {
+            is SpeechSource.Article -> {
+                val showing = route == Routes.READER && argument("articleId") == source.id
+                if (!showing) navController.navigate(Routes.reader(source.id))
+            }
+
+            is SpeechSource.BookChapter -> {
+                val showing = route == Routes.BOOK_READER && argument("bookId") == source.bookId
+                if (!showing) navController.navigate(Routes.bookReader(source.bookId, source.chapterIndex))
+            }
+        }
+        onReadingShown()
     }
 
     val untitledBook = stringResource(R.string.untitled_book)
@@ -629,7 +641,8 @@ fun MainApp(
                         },
                         onDetailsClick = { entry.ifResumed { navController.navigate(Routes.book(bookId)) } },
                         onBackClick = { entry.ifResumed { navController.popBackStack() } },
-                        collectLookupReports = collectLookupReports
+                        collectLookupReports = collectLookupReports,
+                        speechPlayback = speechPlayback
                     )
                 }
                 composable(Routes.BOOK) { entry ->

@@ -65,7 +65,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.kettu.hyangsang.playback.SpeechItem
 import dev.kettu.hyangsang.playback.SpeechPlayback
+import dev.kettu.hyangsang.playback.SpeechSource
 import dev.kettu.hyangsang.ui.components.sourceLabel
 import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.defaults.DefaultCategory
@@ -231,7 +233,8 @@ fun ReaderContent(
     // Reading aloud, with the sentence being read highlighted. The playback outlives the screen,
     // so this article may already be being read when it opens
     val speechState = speechPlayback?.state?.collectAsState()?.value
-    val listening = speechState?.articleId == article.id
+    val speechSource = SpeechSource.Article(article.id)
+    val listening = speechState?.source == speechSource
     val speech = if (listening) speechState else null
     val sourceName = sourceLabel(articleWithFeed.feed, article.sourceUrl)
     LaunchedEffect(listening, readerSettings.speechRate) {
@@ -239,7 +242,7 @@ fun ReaderContent(
     }
     // A reload with other content leaves nothing to follow along with
     LaunchedEffect(listening, contentBlocks) {
-        if (listening && speechPlayback?.isReading(article.id, contentBlocks) == false) {
+        if (listening && speechPlayback?.isReading(speechSource, contentBlocks) == false) {
             speechPlayback.close()
         }
     }
@@ -354,10 +357,12 @@ fun ReaderContent(
                                         onClick = {
                                             showMenu = false
                                             speechPlayback.open(
-                                                articleId = article.id,
-                                                title = displayTitle(article.title, article.sourceUrl),
-                                                source = sourceName,
-                                                blocks = contentBlocks,
+                                                SpeechItem(
+                                                    source = speechSource,
+                                                    title = displayTitle(article.title, article.sourceUrl),
+                                                    subtitle = sourceName,
+                                                    blocks = contentBlocks
+                                                ),
                                                 fromBlock = firstVisibleBlock,
                                                 rate = readerSettings.speechRate
                                             )

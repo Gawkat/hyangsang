@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 /**
  * Keeps reading aloud going while the app isn't on screen, and shows its controls in the
  * notification and on the lock screen. [SpeechPlayback] does the reading; this only runs while
- * an article is open for it, and stops once it's closed.
+ * something is open for it, and stops once it's closed.
  */
 class SpeechService : MediaSessionService() {
     private val scope = MainScope()
@@ -26,7 +26,7 @@ class SpeechService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = SpeechPlayer(playback, mainLooper)
-        // Tapping the controls opens the article being read in the reader
+        // Tapping the controls opens what's being read in the reader
         val openArticle = PendingIntent.getActivity(
             this,
             0,
@@ -47,7 +47,7 @@ class SpeechService : MediaSessionService() {
                 .distinctUntilChanged()
                 .collect { (state, _) ->
                     player.refresh()
-                    if (state.articleId == null) stopSelf()
+                    if (state.source == null) stopSelf()
                 }
         }
     }
@@ -73,7 +73,7 @@ class SpeechService : MediaSessionService() {
     }
 
     companion object {
-        /** Opens the article being read aloud, if there still is one. */
+        /** Opens what's being read aloud, if there still is something. */
         const val ACTION_OPEN_READING = "dev.kettu.hyangsang.action.OPEN_READING"
     }
 }

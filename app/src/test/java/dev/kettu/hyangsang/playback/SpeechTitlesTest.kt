@@ -40,7 +40,7 @@ class SpeechTitlesTest {
         text = "한국, 일본, 유럽연합, 대만 등은 대규모 대미 투자와"
     )
     private val state = SpeechState(
-        articleId = 1,
+        source = SpeechSource.Article(1),
         sentences = listOf(sentence),
         currentIndex = 0,
         isPlaying = true,

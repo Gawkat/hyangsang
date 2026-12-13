@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -71,6 +72,9 @@ import dev.kettu.hyangsang.data.local.entity.ChapterInfo
 import dev.kettu.hyangsang.data.prefs.ReaderSettings
 import dev.kettu.hyangsang.data.repository.LookupContext
 import dev.kettu.hyangsang.parser.epub.EpubParser
+import dev.kettu.hyangsang.playback.HEADING_BLOCK
+import dev.kettu.hyangsang.playback.SpeechPlayback
+import dev.kettu.hyangsang.playback.SpeechSource
 import dev.kettu.hyangsang.ui.components.readingTimeText
 import dev.kettu.hyangsang.ui.components.rememberExpandedSheetState
 import dev.kettu.hyangsang.ui.library.percentText
@@ -102,7 +106,8 @@ fun BookReaderScreen(
     onDetailsClick: () -> Unit,
     onBackClick: () -> Unit,
     collectLookupReports: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    speechPlayback: SpeechPlayback? = null
 ) {
     val book by viewModel.book.collectAsState()
     val chapters by viewModel.chapters.collectAsState()
@@ -110,6 +115,7 @@ fun BookReaderScreen(
     val updating by viewModel.updating.collectAsState()
     val lookupResult by dictionaryViewModel.lookupResult.collectAsState()
     val isLookingUp by dictionaryViewModel.isLookingUp.collectAsState()
+    val speechState = speechPlayback?.state?.collectAsState()?.value
     val context = LocalContext.current
 
     val current = openChapter
@@ -160,6 +166,51 @@ fun BookReaderScreen(
             .debounce(SAVE_POSITION_DELAY_MILLIS)
             .collect { index -> viewModel.onBlockVisible((index - 1).coerceAtLeast(0)) }
     }
+    // Reading aloud, with the sentence being read highlighted. The playback outlives the screen,
+    // so this chapter may already be being read when it opens
+    val speechSource = SpeechSource.BookChapter(currentBook.id, chapter.chapterIndex)
+    val listening = speechState?.source == speechSource
+    val speech = if (listening) speechState else null
+    val chapterNumber = stringResource(R.string.chapter_number)
+    LaunchedEffect(listening, readerSettings.speechRate) {
+        if (listening) speechPlayback?.setRate(readerSettings.speechRate)
+    }
+    // A book parsed again leaves nothing to follow along with
+    LaunchedEffect(listening, chapter.content) {
+        if (listening && speechPlayback?.isReading(speechSource, chapter.content) == false) {
+            speechPlayback.close()
+        }
+    }
+    // Reading goes on to the next chapter, and the reader with it, if it was showing the one before
+    val spokenChapter = (speechState?.source as? SpeechSource.BookChapter)
+        ?.takeIf { it.bookId == currentBook.id }?.chapterIndex
+    val lastSpokenChapter = remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(spokenChapter) {
+        val previous = lastSpokenChapter.value
+        lastSpokenChapter.value = spokenChapter
+        if (spokenChapter != null && previous == chapter.chapterIndex && spokenChapter != previous) {
+            viewModel.openChapter(spokenChapter)
+        }
+    }
+    // Keeps the sentence being read on screen, and shows it when the chapter opens
+    val spokenBlock = speech?.current?.blockIndex
+    val showedSpoken = remember(listState) { mutableStateOf(false) }
+    LaunchedEffect(listState, spokenBlock) {
+        if (spokenBlock == null) return@LaunchedEffect
+        if (speech?.isPlaying != true && showedSpoken.value) return@LaunchedEffect
+        showedSpoken.value = true
+        val item = spokenBlock + 1 // The header is the first item
+        val info = listState.layoutInfo
+        val visible = info.visibleItemsInfo.firstOrNull { it.index == item }
+        if (visible == null || visible.offset + visible.size > info.viewportEndOffset) {
+            listState.animateScrollToItem(item)
+        }
+    }
+    // A word looked up while listening is a moment to stop and read
+    LaunchedEffect(lookup.showSheet) {
+        if (lookup.showSheet && listening) speechPlayback?.pause()
+    }
+
     if (isLastChapter) {
         LaunchedEffect(listState) {
             snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == END_KEY } }
@@ -199,6 +250,30 @@ fun BookReaderScreen(
                                 Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.more_options))
                             }
                             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                if (speechPlayback != null && chapter.content.isNotEmpty()) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.listen)) },
+                                        leadingIcon = { Icon(Icons.Outlined.Headphones, contentDescription = null) },
+                                        enabled = !listening,
+                                        onClick = {
+                                            showMenu = false
+                                            val item = viewModel.speechItem(currentBook, chapter) { index, title ->
+                                                title?.takeIf { it.isNotBlank() } ?: chapterNumber.format(index + 1)
+                                            }
+                                            speechPlayback.open(
+                                                item,
+                                                // From the chapter's title while it shows
+                                                fromBlock = if (listState.firstVisibleItemIndex == 0) {
+                                                    HEADING_BLOCK
+                                                } else {
+                                                    listState.firstVisibleItemIndex - 1
+                                                },
+                                                rate = readerSettings.speechRate
+                                            )
+                                            speechPlayback.play()
+                                        }
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text(stringResource(R.string.book_details)) },
                                     leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
@@ -221,6 +296,21 @@ fun BookReaderScreen(
                 )
             }
         },
+        bottomBar = {
+            if (speech != null && speechPlayback != null) {
+                ListenBar(
+                    state = speech,
+                    rate = readerSettings.speechRate,
+                    onRateChange = { onReaderSettingsChange(readerSettings.copy(speechRate = it)) },
+                    onPlayPause = {
+                        if (speech.isPlaying) speechPlayback.pause() else speechPlayback.play()
+                    },
+                    onPrevious = speechPlayback::previous,
+                    onNext = speechPlayback::next,
+                    onClose = speechPlayback::close
+                )
+            }
+        },
         modifier = modifier
     ) { innerPadding ->
         LazyColumn(
@@ -236,14 +326,25 @@ fun BookReaderScreen(
             )
         ) {
             item(key = HEADER_KEY, contentType = HEADER_KEY) {
-                ChapterHeader(currentBook, chapter, lookup, layout)
+                ChapterHeader(
+                    book = currentBook,
+                    chapter = chapter,
+                    lookup = lookup,
+                    layout = layout,
+                    spoken = speech?.current?.takeIf { it.blockIndex == HEADING_BLOCK }
+                        ?.let { SpokenRanges(it.range, speech.currentWord) }
+                )
             }
             contentBlocks(
                 blocks = chapter.content,
                 lookup = lookup,
                 layout = layout,
                 imageUrl = { url -> bookImageUrl(url, imageDir) },
-                onNoteClick = { note = it }
+                onNoteClick = { note = it },
+                spoken = { index ->
+                    speech?.current?.takeIf { it.blockIndex == index }
+                        ?.let { SpokenRanges(it.range, speech.currentWord) }
+                }
             )
             item(key = END_KEY, contentType = END_KEY) {
                 ChapterEnd(
@@ -330,7 +431,13 @@ private fun chapterTitle(index: Int, title: String?): String =
     title?.takeIf { it.isNotBlank() } ?: stringResource(R.string.chapter_number, index + 1)
 
 @Composable
-private fun ChapterHeader(book: Book, chapter: BookChapter, lookup: WordLookup, layout: ReaderLayout) {
+private fun ChapterHeader(
+    book: Book,
+    chapter: BookChapter,
+    lookup: WordLookup,
+    layout: ReaderLayout,
+    spoken: SpokenRanges? = null
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.book_and_chapter, book.title, chapter.chapterIndex + 1),
@@ -345,6 +452,7 @@ private fun ChapterHeader(book: Book, chapter: BookChapter, lookup: WordLookup, 
             textId = "title",
             selectedRange = lookup.selection.rangeIn("title"),
             onWordClick = lookup.onWordClick,
+            spoken = spoken,
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontWeight = FontWeight.Bold,
                 fontFamily = layout.fontFamily
