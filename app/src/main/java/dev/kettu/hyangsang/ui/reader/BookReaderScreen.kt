@@ -207,9 +207,7 @@ fun BookReaderScreen(
         }
     }
     // A word looked up while listening is a moment to stop and read
-    LaunchedEffect(lookup.showSheet) {
-        if (lookup.showSheet && listening) speechPlayback?.pause()
-    }
+    PauseForLookup(lookup, listening, speechPlayback)
 
     if (isLastChapter) {
         LaunchedEffect(listState) {
