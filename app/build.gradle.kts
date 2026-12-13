@@ -64,6 +64,7 @@ android {
             buildConfigField("String", "BUILD_TIME", "\"${currentTime}\"")
         }
         debug {
+            applicationIdSuffix = ".debug"
             buildConfigField("String", "BUILD_TIME", "\"2007-12-03T10:15:30.00Z\"")
         }
     }

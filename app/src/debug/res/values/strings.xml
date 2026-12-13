@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tells debug builds apart from an installed release on the same device -->
+    <string name="app_name" translatable="false">향상 debug</string>
+</resources>
