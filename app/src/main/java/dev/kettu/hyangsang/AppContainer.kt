@@ -20,6 +20,7 @@ import dev.kettu.hyangsang.data.repository.LookupReportRepository
 import dev.kettu.hyangsang.data.repository.RssFeedRepository
 import dev.kettu.hyangsang.data.repository.VocabularyRepository
 import dev.kettu.hyangsang.network.RssFeedService
+import dev.kettu.hyangsang.network.isOnline
 import dev.kettu.hyangsang.network.withUserAgent
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
@@ -91,7 +92,8 @@ class AppContainer(private val context: Context) {
             database.articleDao(),
             rssFeedService,
             resolveDefaultFeeds = { DefaultData.resolveFeeds(context, it) },
-            localizeFeeds = { DefaultData.localizeFeeds(context, it) }
+            localizeFeeds = { DefaultData.localizeFeeds(context, it) },
+            isOnline = { context.isOnline() }
         )
     }
 

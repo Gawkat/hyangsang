@@ -34,12 +34,9 @@ class HyangsangApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
 
+        // The language may have changed while the app wasn't running
         applicationScope.launch {
-            // The language may have changed while the app wasn't running
             container.rssFeedRepository.localizeDefaultNames()
-
-            // Fetch latest articles from feeds
-            container.rssFeedRepository.refreshEnabledFeeds()
         }
 
         // Imports the user never finished leave their files behind
@@ -82,6 +79,18 @@ class HyangsangApplication : Application(), ImageLoaderFactory {
     val firstRunSetupPending: Flow<Boolean> = flow {
         withContext(Dispatchers.IO) { container.database.openHelper.writableDatabase }
         emitAll(container.userPreferencesRepository.firstRunSetupPendingFlow)
+    }
+
+    /**
+     * Fetches the feeds that are due, each time the UI comes to the front. Not done in onCreate,
+     * since the system also starts the app in the background, such as for WorkManager after a
+     * reboot, often before the network is up. Runs in the application's scope, so leaving the
+     * app doesn't cut it short.
+     */
+    fun refreshFeedsOnStart() {
+        applicationScope.launch {
+            container.rssFeedRepository.refreshEnabledFeeds()
+        }
     }
 
     private val readerResourcesLoaded = AtomicBoolean(false)

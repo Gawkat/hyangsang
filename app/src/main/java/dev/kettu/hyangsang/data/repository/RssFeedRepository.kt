@@ -17,9 +17,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -76,6 +80,9 @@ sealed interface FeedCheckResult {
     data class Invalid(val error: FeedCheckError, val httpCode: Int? = null) : FeedCheckResult
 }
 
+// How far the feed fetches running now have got, counting every refresh that overlaps
+data class FeedRefreshProgress(val done: Int, val total: Int)
+
 class RssFeedRepository(
     private val rssFeedDao: RssFeedDao,
     private val articleDao: ArticleDao,
@@ -83,7 +90,9 @@ class RssFeedRepository(
     // Resolved on each call, so added built-in feeds get names in the current app language
     private val resolveDefaultFeeds: (List<DefaultFeed>) -> List<RssFeed>,
     // Returns the given feeds whose built-in names need translating into the app language
-    private val localizeFeeds: (List<RssFeed>) -> List<RssFeed> = { emptyList() }
+    private val localizeFeeds: (List<RssFeed>) -> List<RssFeed> = { emptyList() },
+    // Whether the internet can be reached now. Refreshes nobody asked for are skipped without it
+    private val isOnline: () -> Boolean = { true }
 ) {
     val allFeeds: Flow<List<RssFeed>> = rssFeedDao.getAllFeeds()
 
@@ -201,14 +210,22 @@ class RssFeedRepository(
     // both fetch a feed before either has recorded the attempt
     private val refreshMutex = Mutex()
 
-    // Only fetch for enabled feeds
+    // Only fetch for enabled feeds. Without a connection, only a refresh the user asked for runs:
+    // the app start or a background sync would otherwise mark every feed as failed, such as when
+    // the system starts the app in the background with its network blocked
     @OptIn(ExperimentalTime::class)
     suspend fun refreshEnabledFeeds(forceRefresh: Boolean = false) = refreshMutex.withLock {
+        if (!forceRefresh && !isOnline()) return@withLock emptyList()
         val enabledFeeds = rssFeedDao.getEnabledFeeds().first()
         val now = Clock.System.now()
 
         fetchConcurrently(enabledFeeds.filter { isDue(it, now, forceRefresh) })
     }
+
+    private val _refreshProgress = MutableStateFlow<FeedRefreshProgress?>(null)
+
+    // Null while no feed is being fetched
+    val refreshProgress: StateFlow<FeedRefreshProgress?> = _refreshProgress.asStateFlow()
 
     // Shared by every refresh, so overlapping refreshes don't add up to a burst on one site
     private val hostLimiter = HostLimiter(MAX_CONCURRENT_FETCHES_PER_HOST)
@@ -217,12 +234,24 @@ class RssFeedRepository(
     // cancel the rest. The cap bounds how many feed bodies are downloaded and parsed at once.
     // The host's permit is taken first, so feeds waiting for a busy site don't hold up the others
     private suspend fun fetchConcurrently(feeds: List<RssFeed>): List<Int?> {
+        if (feeds.isEmpty()) return emptyList()
         val semaphore = Semaphore(MAX_CONCURRENT_FEED_FETCHES)
+        _refreshProgress.update { p ->
+            p?.copy(total = p.total + feeds.size) ?: FeedRefreshProgress(0, feeds.size)
+        }
         return coroutineScope {
             feeds.map { feed ->
                 async {
-                    hostLimiter.withPermit(feed.url) {
-                        semaphore.withPermit { fetchAndSaveRss(feed) }
+                    try {
+                        hostLimiter.withPermit(feed.url) {
+                            semaphore.withPermit { fetchAndSaveRss(feed) }
+                        }
+                    } finally {
+                        // Cleared once every running fetch is done, so the next refresh counts
+                        // from zero
+                        _refreshProgress.update { p ->
+                            p?.copy(done = p.done + 1)?.takeIf { it.done < it.total }
+                        }
                     }
                 }
             }.awaitAll()

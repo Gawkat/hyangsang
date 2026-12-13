@@ -108,6 +108,13 @@ class MainActivity : AppCompatActivity() {
     // An EPUB file opened or shared from another app, until the Library has started importing it
     private val sharedBook = MutableStateFlow<Uri?>(null)
 
+    // Feeds that were refreshed recently are skipped, so coming back to the app soon after
+    // leaving it fetches nothing
+    override fun onStart() {
+        super.onStart()
+        (application as HyangsangApplication).refreshFeedsOnStart()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A recreated activity has already handled the share that started it
@@ -301,7 +308,7 @@ fun MainApp(
     val collectLookupReports by prefsRepository.collectLookupReportsFlow.collectAsState(initial = false)
     val discoverListState = rememberLazyListState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
-    val articlesWithFeed by articleViewModel.allArticlesWithFeed.collectAsState()
+    val discoverArticles by articleViewModel.discoverArticles.collectAsState()
     val savedArticles by articleViewModel.savedArticlesWithFeed.collectAsState()
     val savedImportedOnly by articleViewModel.savedImportedOnly.collectAsState()
     val libraryTab by prefsRepository.libraryTabFlow.collectAsState(initial = LibraryTab.ARTICLES)
@@ -330,6 +337,7 @@ fun MainApp(
     val feeds by rssFeedViewModel.feeds.collectAsState()
     val newDefaultFeeds by rssFeedViewModel.newDefaultFeeds.collectAsState()
     val isRefreshing by rssFeedViewModel.isRefreshing.collectAsState()
+    val refreshProgress by rssFeedViewModel.refreshProgress.collectAsState()
 
     val navItems = listOf(
         NavItem(
@@ -498,12 +506,15 @@ fun MainApp(
             ) {
                 composable(Routes.DISCOVER) { entry ->
                     DiscoverScreen(
-                        articlesWithFeed = articlesWithFeed,
+                        articlesWithFeed = discoverArticles?.articles,
                         filterTitle = filterTitle,
                         searchQuery = filterCriteria.searchQuery,
                         onSearchQueryChange = { articleViewModel.setSearchQuery(it) },
                         isRefreshing = isRefreshing,
                         onRefresh = { rssFeedViewModel.refreshFeeds() },
+                        refreshProgress = refreshProgress,
+                        newArticleCount = discoverArticles?.newCount ?: 0,
+                        onShowNewArticles = articleViewModel::showNewArticles,
                         onArticleClick = { articleId ->
                             entry.ifResumed { navController.navigate(Routes.reader(articleId)) }
                         },

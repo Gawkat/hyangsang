@@ -14,11 +14,18 @@ import dev.kettu.hyangsang.data.repository.ContentRefresh
 import dev.kettu.hyangsang.data.repository.DownloadFailure
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,7 +51,11 @@ sealed class ArticleUiState {
     data class Error(val message: String) : ArticleUiState()
 }
 
-class ArticleViewModel(private val articleRepository: ArticleRepository) : ViewModel() {
+class ArticleViewModel(
+    private val articleRepository: ArticleRepository,
+    // Whether any feed is being fetched
+    feedsRefreshing: Flow<Boolean> = flowOf(false)
+) : ViewModel() {
     private val _currentArticleState = MutableStateFlow<ArticleUiState>(ArticleUiState.Loading)
     val currentArticleState: StateFlow<ArticleUiState> = _currentArticleState.asStateFlow()
     private var refreshJob: Job? = null
@@ -55,21 +66,39 @@ class ArticleViewModel(private val articleRepository: ArticleRepository) : ViewM
     private val _filterCriteria = MutableStateFlow(ArticleFilterCriteria())
     val filterCriteria: StateFlow<ArticleFilterCriteria> = _filterCriteria.asStateFlow()
 
-    // Filtered by the database, so changing the filter runs a new query
+    // Counts the taps on Discover's new articles button
+    private val showNewRequests = MutableStateFlow(0)
+
+    // Filtered by the database, so changing the filter runs a new query. Null until the first
+    // query returns, so Discover can tell loading from empty
     @OptIn(ExperimentalCoroutinesApi::class)
-    val allArticlesWithFeed: StateFlow<List<ArticleSummaryWithFeed>> = _filterCriteria
+    val discoverArticles: StateFlow<HeldArticles?> = _filterCriteria
         .flatMapLatest { criteria ->
-            articleRepository.getArticleSummaries(
-                category = criteria.selectedCategory,
-                feedId = criteria.selectedFeedId,
-                searchQuery = criteria.searchQuery,
-                unreadOnly = criteria.showUnreadOnly
-            )
+            combine(
+                articleRepository.getArticleSummaries(
+                    category = criteria.selectedCategory,
+                    feedId = criteria.selectedFeedId,
+                    searchQuery = criteria.searchQuery,
+                    unreadOnly = criteria.showUnreadOnly
+                ),
+                feedsRefreshing.distinctUntilChanged(),
+                showNewRequests
+            ) { articles, refreshing, requests -> Triple(articles, refreshing, requests) }
+                .scan(null as HeldArticles?) { held, (articles, refreshing, requests) ->
+                    held?.next(articles, refreshing, requests)
+                        ?: HeldArticles.first(articles, refreshing, requests)
+                }
+                .filterNotNull()
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
+            initialValue = null
         )
+
+    // Shows the articles that came in during the refresh that's running
+    fun showNewArticles() {
+        showNewRequests.update { it + 1 }
+    }
 
     private val _savedImportedOnly = MutableStateFlow(false)
     val savedImportedOnly: StateFlow<Boolean> = _savedImportedOnly.asStateFlow()
@@ -277,7 +306,10 @@ class ArticleViewModel(private val articleRepository: ArticleRepository) : ViewM
     companion object {
         val Factory = viewModelFactory {
             initializer {
-                ArticleViewModel(appContainer.articleRepository)
+                ArticleViewModel(
+                    appContainer.articleRepository,
+                    appContainer.rssFeedRepository.refreshProgress.map { it != null }
+                )
             }
         }
     }

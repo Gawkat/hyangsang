@@ -1,6 +1,11 @@
 package dev.kettu.hyangsang.ui.discover
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +28,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
@@ -38,7 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,10 +63,12 @@ import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.local.entity.ArticleSummary
 import dev.kettu.hyangsang.data.local.entity.ArticleSummaryWithFeed
 import dev.kettu.hyangsang.data.local.entity.RssFeed
+import dev.kettu.hyangsang.data.repository.FeedRefreshProgress
 import dev.kettu.hyangsang.ui.components.SearchField
 import dev.kettu.hyangsang.ui.theme.HyangsangTheme
 import dev.kettu.hyangsang.ui.utils.DateTimeUtils
 import dev.kettu.hyangsang.ui.utils.SearchTerms
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -66,12 +76,18 @@ import kotlin.time.ExperimentalTime
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DiscoverScreen(
-    articlesWithFeed: List<ArticleSummaryWithFeed>,
+    // Null until the articles have loaded
+    articlesWithFeed: List<ArticleSummaryWithFeed>?,
     filterTitle: String,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
+    // Null while no feed is being fetched
+    refreshProgress: FeedRefreshProgress?,
+    // Articles that came in during the refresh and wait to be shown
+    newArticleCount: Int,
+    onShowNewArticles: () -> Unit,
     onArticleClick: (Long) -> Unit,
     onSaveClick: (ArticleSummaryWithFeed) -> Unit,
     onMenuClick: () -> Unit,
@@ -85,11 +101,12 @@ fun DiscoverScreen(
 ) {
     // The list is sorted newest first, so groupBy keeps the days in order
     val articlesByDay = remember(articlesWithFeed) {
-        articlesWithFeed.groupBy {
+        articlesWithFeed.orEmpty().groupBy {
             DateTimeUtils.localDate(it.article.pubDate ?: it.article.addedDate)
         }
     }
     val searchTerms = remember(searchQuery) { SearchTerms(searchQuery) }
+    val scope = rememberCoroutineScope()
 
     Column(
         modifier = modifier
@@ -122,22 +139,24 @@ fun DiscoverScreen(
                         } else {
                             pluralStringResource(
                                 R.plurals.search_result_count,
-                                articlesWithFeed.size,
-                                articlesWithFeed.size
+                                articlesWithFeed.orEmpty().size,
+                                articlesWithFeed.orEmpty().size
                             )
                         },
                         showUnreadOnly = showUnreadOnly,
                         onShowUnreadOnlyChange = onShowUnreadOnlyChange,
                         feeds = feeds.takeIf { searchQuery.isBlank() },
+                        refreshProgress = refreshProgress,
                         onFeedStatusClick = onFeedStatusClick
                     )
                 }
-                if (articlesWithFeed.isEmpty()) {
+                if (articlesWithFeed?.isEmpty() == true) {
                     item(key = "empty") {
                         Text(
                             text = stringResource(
                                 when {
                                     searchQuery.isNotBlank() -> R.string.no_search_results
+                                    refreshProgress != null -> R.string.fetching_articles
                                     showUnreadOnly -> R.string.no_unread_articles
                                     else -> R.string.no_articles
                                 }
@@ -169,6 +188,55 @@ fun DiscoverScreen(
                     }
                 }
             }
+            NewArticlesButton(
+                count = newArticleCount,
+                onClick = {
+                    onShowNewArticles()
+                    scope.launch { listState.animateScrollToItem(0) }
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+            )
+        }
+    }
+}
+
+// Shown while articles that came in during a refresh wait, so the list doesn't shift under the
+// user each time a feed finishes
+@Composable
+private fun NewArticlesButton(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    // Keeps the last count while the button fades out
+    var shownCount by remember { mutableIntStateOf(count) }
+    if (count > 0) shownCount = count
+    AnimatedVisibility(
+        visible = count > 0,
+        enter = fadeIn() + slideInVertically(),
+        exit = fadeOut() + slideOutVertically(),
+        modifier = modifier
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            shadowElevation = 3.dp
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+            ) {
+                Icon(
+                    Icons.Filled.ArrowUpward,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = pluralStringResource(R.plurals.new_articles, shownCount, shownCount),
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
         }
     }
 }
@@ -180,6 +248,7 @@ private fun DiscoverHeader(
     showUnreadOnly: Boolean,
     onShowUnreadOnlyChange: (Boolean) -> Unit,
     feeds: List<RssFeed>?,
+    refreshProgress: FeedRefreshProgress?,
     onFeedStatusClick: () -> Unit
 ) {
     Column(
@@ -197,13 +266,31 @@ private fun DiscoverHeader(
                 null
             }
         )
-        if (feeds != null) FeedStatusLine(feeds, onFeedStatusClick)
+        if (feeds != null) FeedStatusLine(feeds, refreshProgress, onFeedStatusClick)
     }
 }
 
-// "Updated 2 min. ago · 1 feed couldn't update", linking to feed management
+// "Updated 2 min. ago · 1 feed couldn't update", linking to feed management. While feeds are
+// being fetched, how far that has got instead, since errors from before may be about to clear
 @Composable
-private fun FeedStatusLine(feeds: List<RssFeed>, onClick: () -> Unit) {
+private fun FeedStatusLine(
+    feeds: List<RssFeed>,
+    refreshProgress: FeedRefreshProgress?,
+    onClick: () -> Unit
+) {
+    if (refreshProgress != null) {
+        Text(
+            text = stringResource(
+                R.string.feeds_updating,
+                refreshProgress.done,
+                refreshProgress.total
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
+        return
+    }
     val enabledFeeds = feeds.filter { it.isEnabled }
     val failedCount = enabledFeeds.count { it.lastSyncError != null }
     // ISO-8601 instants from Instant.toString() sort chronologically as strings
@@ -380,6 +467,9 @@ fun DiscoverScreenPreview() {
             onSearchQueryChange = {},
             isRefreshing = false,
             onRefresh = {},
+            refreshProgress = null,
+            newArticleCount = 3,
+            onShowNewArticles = {},
             onArticleClick = {},
             onSaveClick = {},
             onMenuClick = {},
