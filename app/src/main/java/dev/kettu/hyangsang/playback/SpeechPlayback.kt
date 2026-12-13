@@ -148,6 +148,10 @@ class SpeechPlayback(context: Context) {
     private var generation = 0
     private var loggedRanges = false
 
+    // The sentences as they're read, made from the sentences in spokenFor when one is first needed
+    private var spokenFor: List<SpokenSentence>? = null
+    private var spokenTexts: Array<SpeechText?> = emptyArray()
+
     private val audioManager = appContext.getSystemService(AudioManager::class.java)
     private val audioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -326,13 +330,29 @@ class SpeechPlayback(context: Context) {
         if (pauseMillis > 0) engine.playSilentUtterance(pauseMillis, TextToSpeech.QUEUE_ADD, "$generation:pause")
         val sentences = _state.value.sentences
         for (i in index until sentences.size) {
-            engine.speak(sentences[i].text, TextToSpeech.QUEUE_ADD, null, "$generation:$i")
+            val text = spokenText(sentences, i)?.text ?: continue
+            if (text.isBlank()) {
+                // Nothing left to say, such as an email address on its own. A silence still goes
+                // through the callbacks, so reading carries on past it
+                engine.playSilentUtterance(1, TextToSpeech.QUEUE_ADD, "$generation:$i")
+            } else {
+                engine.speak(text, TextToSpeech.QUEUE_ADD, null, "$generation:$i")
+            }
             val beforeText = sentences[i].blockIndex == HEADING_BLOCK &&
                 sentences.getOrNull(i + 1)?.blockIndex?.let { it != HEADING_BLOCK } == true
             if (beforeText) {
                 engine.playSilentUtterance(HEADING_PAUSE_MILLIS, TextToSpeech.QUEUE_ADD, "$generation:pause")
             }
         }
+    }
+
+    private fun spokenText(sentences: List<SpokenSentence>, index: Int): SpeechText? {
+        if (spokenFor !== sentences) {
+            spokenFor = sentences
+            spokenTexts = arrayOfNulls(sentences.size)
+        }
+        if (index !in sentences.indices) return null
+        return spokenTexts[index] ?: speechText(sentences[index].text).also { spokenTexts[index] = it }
     }
 
     private fun pauseSpeaking() {
@@ -476,7 +496,8 @@ class SpeechPlayback(context: Context) {
             onMain(utteranceId) { index ->
                 _state.update { state ->
                     val offset = state.sentences.getOrNull(index)?.range?.start ?: return@update state
-                    state.copy(currentWord = TextRange(offset + start, offset + end), reportsWords = true)
+                    val word = spokenText(state.sentences, index)?.originalRange(start, end) ?: return@update state
+                    state.copy(currentWord = TextRange(offset + word.start, offset + word.end), reportsWords = true)
                 }
             }
         }
