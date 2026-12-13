@@ -226,6 +226,9 @@ fun ReaderContent(
     // Reading aloud, from where the screen is, with the sentence being read highlighted
     var listening by rememberSaveable(article.id) { mutableStateOf(false) }
     val speech = if (listening && contentBlocks.isNotEmpty()) rememberArticleSpeech(contentBlocks) else null
+    LaunchedEffect(speech, readerSettings.speechRate) {
+        speech?.setRate(readerSettings.speechRate)
+    }
     LaunchedEffect(speech) {
         speech ?: return@LaunchedEffect
         speech.startFrom(firstVisibleBlock)
@@ -401,7 +404,14 @@ fun ReaderContent(
             }
         },
         bottomBar = {
-            if (speech != null) ListenBar(speech = speech, onClose = { listening = false })
+            if (speech != null) {
+                ListenBar(
+                    speech = speech,
+                    rate = readerSettings.speechRate,
+                    onRateChange = { onReaderSettingsChange(readerSettings.copy(speechRate = it)) },
+                    onClose = { listening = false }
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection)

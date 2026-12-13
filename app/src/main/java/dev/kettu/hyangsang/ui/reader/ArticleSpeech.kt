@@ -72,6 +72,7 @@ class ArticleSpeech(context: Context, private val blocks: List<ContentBlock>) {
     // Raised whenever the queue is replaced, so callbacks from the old one are ignored
     private var generation = 0
     private var startWhenReady = false
+    private var rate = 1f
     private var loggedRanges = false
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { initStatus ->
@@ -94,6 +95,7 @@ class ArticleSpeech(context: Context, private val blocks: List<ContentBlock>) {
                 .build()
         )
         tts.setOnUtteranceProgressListener(progressListener)
+        tts.setSpeechRate(rate)
         status = Status.READY
         if (startWhenReady) play()
     }
@@ -138,6 +140,18 @@ class ArticleSpeech(context: Context, private val blocks: List<ContentBlock>) {
         tts.stop()
         isPlaying = false
         currentWord = null
+    }
+
+    /**
+     * Sets how fast to read, as a multiple of the normal rate. The engine takes the rate when a
+     * sentence is queued, so the sentence being read starts over at the new one.
+     */
+    fun setRate(rate: Float) {
+        if (rate == this.rate) return
+        this.rate = rate
+        if (status != Status.READY) return
+        tts.setSpeechRate(rate)
+        if (isPlaying) speakFrom(currentIndex)
     }
 
     fun next() = moveTo(currentIndex + 1)
