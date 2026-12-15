@@ -1,0 +1,18 @@
+{
+  "uniqueId": "com.microsoft.onnxruntime:onnxruntime-android",
+  "artifactVersion": "1.32.0",
+  "name": "ONNX Runtime",
+  "description": "Runs the Supertonic voice. A minimal build with only the operators it uses.",
+  "website": "https://onnxruntime.ai",
+  "developers": [
+    {
+      "name": "Microsoft Corporation"
+    }
+  ],
+  "scm": {
+    "url": "https://github.com/microsoft/onnxruntime"
+  },
+  "licenses": [
+    "onnxruntime-notices"
+  ]
+}
