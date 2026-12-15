@@ -322,6 +322,19 @@ runtime change together: keep `ORT_VERSION` the same in both scripts and the wor
 `MODEL_VERSION` in `make_model.py` when the zip's content changes, and `BUILD_REVISION` in
 `build_onnxruntime.sh` when the AAR's build changes without a new ONNX Runtime.
 
+The build downloads the AAR from the release named in `app/build.gradle.kts`, checks it against
+the SHA-256 hash there and keeps it in Gradle's home folder, so later builds don't fetch it again.
+To use a new AAR, update the release, file name and hash there together. `-PonnxruntimeAar=<path>`
+builds with a local AAR instead, such as one you built yourself.
+
+ONNX Runtime's license and third-party notices are on the app's licenses screen from
+`app/config`, since AboutLibraries only finds the licenses of Maven dependencies. When ONNX Runtime
+changes version, write them again from its source at the new tag:
+
+```bash
+python -I tools/supertonic/onnxruntime_notices.py <onnxruntime source>
+```
+
 When the models need other operators, `make_model.py` stops. Run it with `--update-config` to
 update the config and commit it, so the AAR is built with them:
 
