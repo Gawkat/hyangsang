@@ -67,6 +67,8 @@ articles copied from news sites.
 * `tools/dictionary-generator` - builds the bundled dictionary from the NIKL dictionary data
 * `tools/analyzer-counts` - builds the analyzer's context counts from the UD Korean treebanks
 * `tools/parser-canary` - checks the parsers against the newest articles of the built-in feeds
+* `tools/supertonic` - makes the Supertonic model and the minimal ONNX Runtime that reading aloud with
+  Supertonic downloads
 
 ## Tests
 
@@ -295,6 +297,40 @@ from the dictionary after it's regenerated, generate the sets again and measure 
 ```bash
 ./gradlew :tools:dictionary-generator:generateEvalSet
 ```
+
+### The Supertonic model or its ONNX Runtime
+
+Reading aloud with Supertonic downloads two files that aren't committed, both from a release of
+this repository: the Supertonic model zip, and an ONNX Runtime AAR built with only the operators
+the model uses. `tools/supertonic` makes both from pinned sources:
+
+* `make_model.py` downloads the int8 models from sherpa-onnx and the rest from Supertone's release
+  on Hugging Face, converts the models to ONNX Runtime's ORT format and writes the zip. It also
+  writes the operators the models use and fails if they differ from
+  `required_operators_and_types.config`.
+* `build_onnxruntime.sh` builds the AAR from ONNX Runtime's source with those operators, for arm64
+  only and without ONNX Runtime's telemetry.
+
+The `supertonic.yml` workflow builds both on pull requests that change them. To release them, run
+it by hand with a new tag, such as `supertonic-2`. It attaches the files and their hashes to a
+draft release of that tag, which you publish once you've checked it. A tag that's been published is
+never reused, since the app pins the hashes of its files.
+
+The ORT files only load in the ONNX Runtime version they were converted with, so the model and the
+runtime change together: keep `ORT_VERSION` the same in both scripts and the workflow. Raise
+`MODEL_VERSION` in `make_model.py` when the zip's content changes, and `BUILD_REVISION` in
+`build_onnxruntime.sh` when the AAR's build changes without a new ONNX Runtime.
+
+When the models need other operators, `make_model.py` stops. Run it with `--update-config` to
+update the config and commit it, so the AAR is built with them:
+
+```bash
+pip install -r tools/supertonic/requirements.txt
+python -I tools/supertonic/make_model.py <work dir> --update-config
+```
+
+The model isn't covered by the GPL: it's licensed under the BigScience OpenRAIL-M license, which
+is in the zip along with a `NOTICE` saying how it was changed.
 
 ### User-facing text
 

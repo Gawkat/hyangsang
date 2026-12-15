@@ -1,0 +1,112 @@
+name: Supertonic assets
+
+# Builds what the app downloads to read aloud with Supertonic: the minimal ONNX Runtime AAR and the
+# model zip, both from pinned sources (see tools/supertonic). Pull requests that change them only
+# build them, as workflow artifacts. Run by hand with a tag to attach them to a draft release of
+# that tag, to look over and publish before the app points at it.
+on:
+  pull_request:
+    paths:
+      - tools/supertonic/**
+      - .github/workflows/supertonic.yml
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag of the draft release to attach the files to, such as supertonic-1. Empty only builds them.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install the converter
+        run: pip install -r tools/supertonic/requirements.txt
+
+      # Fails if the models need other operators than the committed config lists
+      - name: Make the model zip
+        run: python -I tools/supertonic/make_model.py "$RUNNER_TEMP/model"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: model
+          path: ${{ runner.temp }}/model/out/
+          compression-level: 0
+
+  runtime:
+    runs-on: ubuntu-latest
+    env:
+      ORT_VERSION: 1.32.0
+      NDK_VERSION: 28.0.13004108
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: microsoft/onnxruntime
+          ref: v${{ env.ORT_VERSION }}
+          path: onnxruntime
+          submodules: recursive
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      # ONNX Runtime's Gradle 8.7 doesn't run on newer Java
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install the build tools
+        run: |
+          pip install -r tools/supertonic/build-requirements.txt
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build the AAR
+        run: tools/supertonic/build_onnxruntime.sh onnxruntime "$RUNNER_TEMP/runtime"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime
+          path: ${{ runner.temp }}/runtime/
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    needs: [model, runtime]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Attach to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          # A published release's files are pinned by hash in the app, so they're never replaced
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null); then
+            if [[ "$draft" != true ]]; then
+              echo "$TAG is already published" >&2
+              exit 1
+            fi
+          else
+            gh release create "$TAG" --draft --latest=false --target "$GITHUB_SHA" \
+              --title "Supertonic assets ($TAG)" \
+              --notes "Files the app downloads to read aloud with Supertonic, built by the Supertonic assets workflow from commit $GITHUB_SHA. The model is licensed under the BigScience OpenRAIL-M license in the zip, not the GNU GPL."
+          fi
+          gh release upload "$TAG" assets/* --clobber

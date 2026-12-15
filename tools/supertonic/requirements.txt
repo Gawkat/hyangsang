@@ -1,0 +1,3 @@
+# For make_model.py. ONNX Runtime must match the version the app's runtime is built from.
+onnxruntime==1.32.0
+onnx==1.23.2
