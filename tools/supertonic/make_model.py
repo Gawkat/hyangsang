@@ -1,0 +1,190 @@
+"""Makes the Supertonic model zip that Hyangsang downloads, from pinned sources.
+
+The models are the int8 quantization of Supertonic 3 published by sherpa-onnx, converted to ONNX
+Runtime's ORT format for its minimal build. The rest comes from Supertone's own release on Hugging
+Face, at a fixed revision. The script also writes the operators the models use, which the minimal
+ONNX Runtime is built with, and fails if they differ from the committed ones unless asked to
+update them.
+
+    python -I tools/supertonic/make_model.py <work dir> [--update-config]
+
+The zip and its SHA-256 hash end up in <work dir>/out. Downloads are kept in <work dir>/download.
+
+The conversion isn't byte-for-byte reproducible, so each run makes a zip with another hash. The
+app pins the hash of the zip that was released.
+"""
+
+import argparse
+import hashlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import urllib.request
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OPERATORS_CONFIG = HERE / "required_operators_and_types.config"
+
+# The zip's version, raised when its content changes
+MODEL_VERSION = 1
+ORT_VERSION = "1.32.0"
+ZIP_NAME = f"supertonic-3-int8-v{MODEL_VERSION}.zip"
+
+SHERPA_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
+    "sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2"
+)
+SHERPA_SHA256 = "82fa96f91c4ef8abaae3a14a3f4153facf88bed821d1f7331cec2700f432c427"
+
+HF_REPO = "supertone-oss-archive/supertonic-3"
+HF_REVISION = "aafc6e32416a594460b32413efc49d7fe4ce6d46"
+HF_FILES = [
+    "LICENSE",
+    "onnx/tts.json",
+    "onnx/unicode_indexer.json",
+    *[f"voice_styles/{voice}.json" for voice in ("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")],
+]
+
+MODELS = ["duration_predictor", "text_encoder", "vector_estimator", "vocoder"]
+
+NOTICE = f"""\
+Supertonic 3, by Supertone Inc., for Hyangsang's read-aloud feature.
+
+The model is licensed under the BigScience OpenRAIL-M license in LICENSE, including the use
+restrictions in its Attachment A. It isn't covered by Hyangsang's GNU GPL.
+
+Changes from Supertone's release (https://huggingface.co/{HF_REPO}, revision {HF_REVISION}):
+
+- The four models are the int8 quantization by the sherpa-onnx project ({SHERPA_URL}).
+- They were converted to ONNX Runtime's ORT format with ONNX Runtime {ORT_VERSION}
+  (convert_onnx_models_to_ort, optimization style Fixed, target platform arm).
+- tts.json, unicode_indexer.json, the voice styles and LICENSE are unchanged.
+"""
+
+# Every entry gets the same timestamp, so the zip depends only on the files
+ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def download(url: str, target: Path) -> Path:
+    if not target.exists():
+        print(f"Downloading {url}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(target.name + ".part")
+        request = urllib.request.Request(url, headers={"User-Agent": "hyangsang-model-builder"})
+        with urllib.request.urlopen(request) as response, partial.open("wb") as file:
+            shutil.copyfileobj(response, file)
+        partial.rename(target)
+    return target
+
+
+def extract_models(archive: Path, target: Path) -> None:
+    """Extracts the int8 models from sherpa-onnx's archive, named as the app loads them."""
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "r:bz2") as tar:
+        for member in tar.getmembers():
+            name = Path(member.name).name
+            model = name.removesuffix(".int8.onnx")
+            if not member.isfile() or model == name or model not in MODELS:
+                continue
+            # Read by member, never written under the archive's own path
+            source = tar.extractfile(member)
+            with (target / f"{model}.onnx").open("wb") as file:
+                shutil.copyfileobj(source, file)
+    missing = [model for model in MODELS if not (target / f"{model}.onnx").exists()]
+    if missing:
+        sys.exit(f"The archive has no int8 models for {missing}")
+
+
+def convert(models: Path, target: Path) -> None:
+    if target.exists():
+        shutil.rmtree(target)
+    subprocess.run(
+        [
+            sys.executable, "-m", "onnxruntime.tools.convert_onnx_models_to_ort", str(models),
+            "--output_dir", str(target),
+            "--optimization_style", "Fixed",
+            "--target_platform", "arm",
+            "--enable_type_reduction",
+        ],
+        check=True,
+    )
+
+
+def operators_config(converted: Path) -> str:
+    """The converter's operator config, with its header naming the models rather than local paths."""
+    lines = (converted / "required_operators_and_types.config").read_text().splitlines()
+    body = [line for line in lines if not line.startswith("#")]
+    header = ["# Generated by tools/supertonic/make_model.py from:"] + [f"# - {model}.ort" for model in MODELS]
+    return "\n".join(header + body) + "\n"
+
+
+def write_zip(target: Path, files: dict[str, Path], texts: dict[str, str]) -> None:
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zip_file:
+        entries = {**{name: path.read_bytes() for name, path in files.items()}, **{n: t.encode() for n, t in texts.items()}}
+        for name in sorted(entries):
+            info = zipfile.ZipInfo(name, ZIP_TIME)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            zip_file.writestr(info, entries[name])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("work_dir", type=Path)
+    parser.add_argument("--update-config", action="store_true", help="write the operators config if it changed")
+    args = parser.parse_args()
+
+    import onnxruntime
+
+    if onnxruntime.__version__ != ORT_VERSION:
+        sys.exit(f"Needs ONNX Runtime {ORT_VERSION}, the version the app's runtime is built from, not {onnxruntime.__version__}")
+
+    work = args.work_dir.resolve()
+    downloads = work / "download"
+
+    archive = download(SHERPA_URL, downloads / Path(SHERPA_URL).name)
+    if sha256(archive) != SHERPA_SHA256:
+        sys.exit(f"{archive.name} has SHA-256 {sha256(archive)}, not {SHERPA_SHA256}")
+    hf = {
+        name: download(f"https://huggingface.co/{HF_REPO}/resolve/{HF_REVISION}/{name}", downloads / "hf" / name)
+        for name in HF_FILES
+    }
+
+    extract_models(archive, work / "onnx")
+    convert(work / "onnx", work / "ort")
+
+    config = operators_config(work / "ort")
+    if config != (OPERATORS_CONFIG.read_text() if OPERATORS_CONFIG.exists() else None):
+        if not args.update_config:
+            sys.exit(
+                f"The models need other operators than {OPERATORS_CONFIG.name} lists, so the app's ONNX "
+                "Runtime has to be rebuilt. Run again with --update-config to update it."
+            )
+        OPERATORS_CONFIG.write_text(config, newline="\n")
+        print(f"Updated {OPERATORS_CONFIG}")
+
+    files = {f"{model}.ort": work / "ort" / f"{model}.ort" for model in MODELS}
+    for name, path in hf.items():
+        files[name.removeprefix("onnx/")] = path
+
+    out = work / "out"
+    out.mkdir(parents=True, exist_ok=True)
+    target = out / ZIP_NAME
+    write_zip(target, files, {"NOTICE": NOTICE})
+    digest = sha256(target)
+    (out / f"{ZIP_NAME}.sha256").write_text(f"{digest}  {ZIP_NAME}\n", newline="\n")
+    print(f"{target} ({target.stat().st_size / 1e6:.1f} MB)\nSHA-256 {digest}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,4 @@
+# For build_onnxruntime.sh: what ONNX Runtime's build.py needs for a minimal build with reduced types
+ninja==1.13.2
+flatbuffers==26.12.11
+numpy==2.5.5
