@@ -14,12 +14,18 @@ on:
       release_tag:
         description: Tag of the draft release to attach the files to, such as supertonic-1. Empty only builds them.
         required: false
+      assets:
+        description: What to build. A release only needs what changed since the last one.
+        type: choice
+        options: [both, runtime, model]
+        default: both
 
 permissions:
   contents: read
 
 jobs:
   model:
+    if: github.event_name == 'pull_request' || inputs.assets != 'runtime'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +48,7 @@ jobs:
           compression-level: 0
 
   runtime:
+    if: github.event_name == 'pull_request' || inputs.assets != 'model'
     runs-on: ubuntu-latest
     env:
       ORT_VERSION: 1.32.0
@@ -66,6 +73,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      # Caches what ONNX Runtime's Gradle builds download, which Maven Central sometimes refuses
+      # with too many requests
+      - uses: gradle/actions/setup-gradle@v6
+
       - name: Install the build tools
         run: |
           pip install -r tools/supertonic/build-requirements.txt
@@ -81,7 +92,10 @@ jobs:
           path: ${{ runner.temp }}/runtime/
 
   release:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    # Runs when the jobs it needs passed or were left out
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release_tag != '' &&
+      !contains(needs.*.result, 'failure')
     needs: [model, runtime]
     runs-on: ubuntu-latest
     permissions:

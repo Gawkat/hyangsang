@@ -300,20 +300,21 @@ from the dictionary after it's regenerated, generate the sets again and measure 
 
 ### The Supertonic model or its ONNX Runtime
 
-Reading aloud with Supertonic downloads two files that aren't committed, both from a release of
-this repository: the Supertonic model zip, and an ONNX Runtime AAR built with only the operators
-the model uses. `tools/supertonic` makes both from pinned sources:
+Reading aloud with Supertonic needs two files that aren't committed, both from a release of this
+repository: the Supertonic model zip, which the app downloads, and an ONNX Runtime AAR built with
+only the operators the model uses, which the build downloads. `tools/supertonic` makes both from pinned sources:
 
 * `make_model.py` downloads the int8 models from sherpa-onnx and the rest from Supertone's release
   on Hugging Face, converts the models to ONNX Runtime's ORT format and writes the zip. It also
   writes the operators the models use and fails if they differ from
   `required_operators_and_types.config`.
-* `build_onnxruntime.sh` builds the AAR from ONNX Runtime's source with those operators, for arm64
-  only and without ONNX Runtime's telemetry.
+* `build_onnxruntime.sh` builds the AAR from ONNX Runtime's source with those operators, without
+  ONNX Runtime's telemetry. Supertonic only runs on 64-bit ARM, but the AAR has a 32-bit ARM
+  library too: an APK with native code for some ABIs can't be installed on devices with others.
 
 The `supertonic.yml` workflow builds both on pull requests that change them. To release them, run
-it by hand with a new tag, such as `supertonic-2`. It attaches the files and their hashes to a
-draft release of that tag, which you publish once you've checked it. A tag that's been published is
+it by hand with a new tag, such as `supertonic-3`, building only what changed. It attaches the
+files and their hashes to a draft release of that tag, which you publish once you've checked it. A tag that's been published is
 never reused, since the app pins the hashes of its files.
 
 The ORT files only load in the ONNX Runtime version they were converted with, so the model and the
