@@ -8,7 +8,7 @@ class ArticleParser {
     companion object {
         // Raise when a parser change should reach articles already stored. Older ones are
         // parsed again the next time they're opened
-        const val VERSION = 2
+        const val VERSION = 3
 
         /**
          * The page to download for a [link] from a feed, or null when it doesn't lead to an

@@ -63,7 +63,7 @@ class ErrorPageTest {
 
         assertTrue(isErrorPage(guide, html, "https://www.easylaw.go.kr/CSP/csp1/themeLaw/getThemeLawList.do"))
         assertFalse(
-            isErrorPage(guide, "<div id='lawContent'><iframe class='law_static_content_frame'></iframe></div>")
+            isErrorPage(guide, "<div id='div_lawContent'><div class='law_static_content'><iframe class='law_static_content_frame'></iframe></div></div>")
         )
     }
 

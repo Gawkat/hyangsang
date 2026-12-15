@@ -18,9 +18,9 @@ class EasyLawParserTest {
     // A chapter page whose text is in a frame, the way the site serves it
     private fun page(frame: String = "/CSA/template/hwp/csm/572/3-1-1-39/parsed/content.view.html") = """
         <html><body><main>
-          <div id="lawDetailRecent" class="blind" hidden data-csm-seq="572" data-ccf-no="3" data-cci-no="1" data-cnp-cls-no="1"></div>
+          <div id="div_lawDetailRecent" class="blind" hidden data-csm-seq="572" data-ccf-no="3" data-cci-no="1" data-cnp-cls-no="1"></div>
           <div class="law_rule_header main_title"><h2 id="lawRuleTitle">집합투자기구와 펀드</h2></div>
-          <div id="lawContent" class="law_detail_content">
+          <div id="div_lawContent" class="law_detail_content">
             <div class="law_article law_static_content">
               <iframe class="law_static_content_frame" src="$frame" title="생활법령 본문: 집합투자기구와 펀드"></iframe>
             </div>
@@ -129,7 +129,7 @@ class EasyLawParserTest {
 
     @Test
     fun `doesn't recognize a page without the frame`() {
-        val document = Jsoup.parse("<html><body><div id='lawContent'><p>본문</p></div></body></html>", chapterUrl)
+        val document = Jsoup.parse("<html><body><div id='div_lawContent'><p>본문</p></div></body></html>", chapterUrl)
 
         assertFalse(parser.recognizes(document))
     }

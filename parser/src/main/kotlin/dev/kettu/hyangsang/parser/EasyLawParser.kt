@@ -22,13 +22,14 @@ class EasyLawParser : ContentsParser {
         // The guide and the chapter's section, topic and chapter numbers
         private val chapterParams = listOf("csmfldSeq", "itrfldNo", "itritmNo", "itrrlNo")
 
-        // The chapter the page shows, as the numbers in chapterParams after the guide's
-        private const val SHOWN_CHAPTER = "#lawDetailRecent"
+        // The chapter the page shows, as the numbers in chapterParams after the guide's. The site
+        // renames its ids, so these are found by their classes and attributes instead
+        private const val SHOWN_CHAPTER = "div[data-csm-seq][data-ccf-no]"
         private val shownChapterAttrs = listOf("data-ccf-no", "data-cci-no", "data-cnp-cls-no")
 
         // The page loads the chapter's text into this frame
-        private const val FRAME = "#lawContent iframe.law_static_content_frame"
-        private const val LOADED_FRAME = "#lawContent div.law_static_content_frame"
+        private const val FRAME = "div.law_static_content > iframe.law_static_content_frame"
+        private const val LOADED_FRAME = "div.law_static_content > div.law_static_content_frame"
 
         // Blocks of a chapter are classed by their depth, e.g. "plv3", or "tplv2" inside a box
         private val blockClassRegex = Regex("""^plv(\d)""")
