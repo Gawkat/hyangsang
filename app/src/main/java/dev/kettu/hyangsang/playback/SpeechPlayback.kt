@@ -9,9 +9,6 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.speech.tts.Voice
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextRange
@@ -37,9 +34,6 @@ private const val NEXT_ITEM_PAUSE_MILLIS = 1500L
 
 // The silence after a heading, before the text under it
 private const val HEADING_PAUSE_MILLIS = 600L
-
-// The feature of the voice Google's engine lists for a language as a whole
-private const val LEGACY_LANGUAGE_VOICE = "legacySetLanguageVoice"
 
 /** A sentence to read aloud: the content block it's in, its range in the block's text, and its text. */
 @Immutable
@@ -129,15 +123,18 @@ data class SpeechState(
 }
 
 /**
- * Reads an article or a book chapter aloud a sentence at a time with the system's text-to-speech engine, using
- * only a Korean voice that doesn't need the network. It lives as long as the app, so reading
+ * Reads an article or a book chapter aloud a sentence at a time with a [SpeechEngine], by default
+ * the system's text-to-speech engine. It lives as long as the app, so reading
  * carries on through screen rotation, other screens and the screen turning off, with
  * [SpeechService] keeping the app running and showing the media controls. Once the end is
  * reached, it goes on to what the item gives as next, so a book is read chapter after chapter.
  *
  * Only call it on the main thread.
  */
-class SpeechPlayback(context: Context) {
+class SpeechPlayback(
+    context: Context,
+    private val createEngine: (Context, AudioAttributes) -> SpeechEngine = ::AndroidSpeechEngine
+) {
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private val scope = MainScope()
@@ -148,15 +145,11 @@ class SpeechPlayback(context: Context) {
     private var blocks: List<ContentBlock> = emptyList()
     private var next: (suspend () -> SpeechItem?)? = null
     private var loadingNext: Job? = null
-    private var tts: TextToSpeech? = null
+    private var engine: SpeechEngine? = null
     private var rate = 1f
-    private var voices: List<Voice> = emptyList()
+    private var voices: List<String> = emptyList()
     // The name of the voice to read with, or null for the first of voices
     private var preferredVoice: String? = null
-
-    // Raised whenever the engine's queue is replaced, so callbacks from the old one are ignored
-    private var generation = 0
-    private var loggedRanges = false
 
     // The sentences as they're read, made from the sentences in spokenFor when one is first needed
     private var spokenFor: List<SpokenSentence>? = null
@@ -205,19 +198,20 @@ class SpeechPlayback(context: Context) {
         next = item.next
         val sentences = spokenSentences(item.blocks, item.heading)
         // A started engine is kept between articles, ready or not
-        val status = if (tts != null) _state.value.status else SpeechState.Status.LOADING
+        val started = engine != null
+        val status = if (started) _state.value.status else SpeechState.Status.LOADING
         _state.value = SpeechState(
             source = item.source,
             title = item.title,
             subtitle = item.subtitle,
             sentences = sentences,
             currentIndex = sentences.indexOfFirst { it.blockIndex >= fromBlock }.coerceAtLeast(0),
-            reportsWords = _state.value.reportsWords && tts != null,
-            voices = if (tts != null) _state.value.voices else emptyList(),
-            voice = if (tts != null) _state.value.voice else null,
+            reportsWords = _state.value.reportsWords && started,
+            voices = if (started) _state.value.voices else emptyList(),
+            voice = if (started) _state.value.voice else null,
             status = status
         )
-        if (tts == null) tts = TextToSpeech(appContext) { status -> main.post { onInit(status) } }
+        if (!started) engine = createEngine(appContext, audioAttributes).also { it.start(engineListener) }
 
         try {
             appContext.startService(Intent(appContext, SpeechService::class.java))
@@ -227,46 +221,23 @@ class SpeechPlayback(context: Context) {
         }
     }
 
-    private fun onInit(initStatus: Int) {
-        val engine = tts ?: return // Closed meanwhile
-        voices = if (initStatus == TextToSpeech.SUCCESS) offlineKoreanVoices(engine) else emptyList()
-        Log.i(TAG, "Engine ${engine.defaultEngine}, init $initStatus, voices ${voices.map { it.name }}")
+    private fun onEngineReady(engine: SpeechEngine, voices: List<String>) {
+        this.voices = voices
         if (voices.isEmpty()) {
             _state.update { it.copy(status = SpeechState.Status.UNAVAILABLE, isPlaying = false) }
             return
         }
         applyVoice(engine)
-        engine.setAudioAttributes(audioAttributes)
-        engine.setOnUtteranceProgressListener(progressListener)
-        engine.setSpeechRate(rate)
-        _state.update { it.copy(status = SpeechState.Status.READY, voices = voices.map { voice -> voice.name }) }
+        engine.setRate(rate)
+        _state.update { it.copy(status = SpeechState.Status.READY, voices = voices) }
         if (_state.value.isPlaying) play()
     }
 
     // The preferred voice, or the first if it's gone, such as after the engine was changed
-    private fun applyVoice(engine: TextToSpeech) {
-        val voice = voices.firstOrNull { it.name == preferredVoice } ?: voices.first()
-        engine.voice = voice
-        _state.update { it.copy(voice = voice.name) }
-    }
-
-    // Best first, and by name, so the order stays the same
-    private fun offlineKoreanVoices(engine: TextToSpeech): List<Voice> {
-        val all = try {
-            engine.voices.orEmpty()
-        } catch (e: Exception) {
-            // Some engines throw here rather than return null
-            Log.w(TAG, "Couldn't list voices", e)
-            emptySet()
-        }
-        val offline = all.filter { voice ->
-            voice.locale.language == "ko" &&
-                    !voice.isNetworkConnectionRequired &&
-                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features
-        }
-        // Google's engine also lists the language as a voice, the same as one of the others
-        val named = offline.filter { LEGACY_LANGUAGE_VOICE !in it.features }.ifEmpty { offline }
-        return named.sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
+    private fun applyVoice(engine: SpeechEngine) {
+        val voice = preferredVoice?.takeIf { it in voices } ?: voices.first()
+        engine.setVoice(voice)
+        _state.update { it.copy(voice = voice) }
     }
 
     fun play() = play(pauseMillis = 0)
@@ -323,9 +294,9 @@ class SpeechPlayback(context: Context) {
     fun setRate(rate: Float) {
         if (rate == this.rate) return
         this.rate = rate
-        val engine = tts ?: return
+        val engine = engine ?: return
         if (_state.value.status != SpeechState.Status.READY) return
-        engine.setSpeechRate(rate)
+        engine.setRate(rate)
         if (_state.value.isPlaying) speakFrom(_state.value.currentIndex)
     }
 
@@ -336,7 +307,7 @@ class SpeechPlayback(context: Context) {
     fun setVoice(name: String?) {
         if (name == preferredVoice) return
         preferredVoice = name
-        val engine = tts ?: return
+        val engine = engine ?: return
         if (_state.value.status != SpeechState.Status.READY) return
         val before = _state.value.voice
         applyVoice(engine)
@@ -346,8 +317,8 @@ class SpeechPlayback(context: Context) {
     /** Stops reading and lets the engine go. */
     fun close() {
         pause()
-        tts?.shutdown()
-        tts = null
+        engine?.shutdown()
+        engine = null
         blocks = emptyList()
         next = null
         loadingNext?.cancel()
@@ -356,30 +327,28 @@ class SpeechPlayback(context: Context) {
     }
 
     private fun speakFrom(index: Int, pauseMillis: Long = 0) {
-        val engine = tts ?: return
-        generation++
-        engine.stop()
+        val engine = engine ?: return
         _state.update { it.copy(currentIndex = index, currentWord = null, isPlaying = true) }
         registerNoisyReceiver()
-        // The whole rest of the article is queued, so the engine goes from one sentence to the
-        // next without waiting on a callback
-        if (pauseMillis > 0) engine.playSilentUtterance(pauseMillis, TextToSpeech.QUEUE_ADD, "$generation:pause")
+        // The whole rest of the article is queued, so the engine can go from one sentence to the
+        // next without waiting
+        val utterances = mutableListOf<SpeechEngine.Utterance>()
+        if (pauseMillis > 0) utterances += SpeechEngine.Utterance.Silence(pauseMillis)
         val sentences = _state.value.sentences
         for (i in index until sentences.size) {
             val text = spokenText(sentences, i)?.text ?: continue
-            if (text.isBlank()) {
-                // Nothing left to say, such as an email address on its own. A silence still goes
-                // through the callbacks, so reading carries on past it
-                engine.playSilentUtterance(1, TextToSpeech.QUEUE_ADD, "$generation:$i")
+            // Nothing left to say, such as an email address on its own, is a silence that still
+            // goes through the callbacks, so reading carries on past it
+            utterances += if (text.isBlank()) {
+                SpeechEngine.Utterance.Silence(1, index = i)
             } else {
-                engine.speak(text, TextToSpeech.QUEUE_ADD, null, "$generation:$i")
+                SpeechEngine.Utterance.Text(i, text)
             }
             val beforeText = sentences[i].blockIndex == HEADING_BLOCK &&
                 sentences.getOrNull(i + 1)?.blockIndex?.let { it != HEADING_BLOCK } == true
-            if (beforeText) {
-                engine.playSilentUtterance(HEADING_PAUSE_MILLIS, TextToSpeech.QUEUE_ADD, "$generation:pause")
-            }
+            if (beforeText) utterances += SpeechEngine.Utterance.Silence(HEADING_PAUSE_MILLIS)
         }
+        engine.speak(utterances)
     }
 
     private fun spokenText(sentences: List<SpokenSentence>, index: Int): SpeechText? {
@@ -397,8 +366,7 @@ class SpeechPlayback(context: Context) {
     }
 
     private fun stopSpeaking() {
-        generation++
-        tts?.stop()
+        engine?.stop()
         unregisterNoisyReceiver()
     }
 
@@ -499,42 +467,25 @@ class SpeechPlayback(context: Context) {
         noisyRegistered = false
     }
 
-    private fun onMain(utteranceId: String, action: (index: Int) -> Unit) {
-        val gen = utteranceId.substringBefore(':').toInt()
-        // Silences aren't sentences
-        val index = utteranceId.substringAfter(':').toIntOrNull() ?: return
-        main.post { if (gen == generation) action(index) }
-    }
+    private val engineListener = object : SpeechEngine.Listener {
+        override fun onReady(voices: List<String>) {
+            val engine = engine ?: return // Closed meanwhile
+            onEngineReady(engine, voices)
+        }
 
-    // Called on the engine's binder thread
-    private val progressListener = object : UtteranceProgressListener() {
-        override fun onStart(utteranceId: String) = onMain(utteranceId) { index ->
+        override fun onStart(index: Int) {
             _state.update { it.copy(currentIndex = index, currentWord = null) }
         }
 
-        override fun onDone(utteranceId: String) = onMain(utteranceId) { index ->
+        override fun onDone(index: Int) {
             if (index == _state.value.sentences.lastIndex) onFinished()
         }
 
-        @Deprecated("Deprecated in Java")
-        override fun onError(utteranceId: String) = onError(utteranceId, TextToSpeech.ERROR)
-
-        override fun onError(utteranceId: String, errorCode: Int) {
-            Log.w(TAG, "Couldn't speak $utteranceId: $errorCode")
-            onDone(utteranceId)
-        }
-
-        override fun onRangeStart(utteranceId: String, start: Int, end: Int, frame: Int) {
-            if (!loggedRanges) {
-                loggedRanges = true
-                Log.i(TAG, "The engine reports word ranges")
-            }
-            onMain(utteranceId) { index ->
-                _state.update { state ->
-                    val offset = state.sentences.getOrNull(index)?.range?.start ?: return@update state
-                    val word = spokenText(state.sentences, index)?.originalRange(start, end) ?: return@update state
-                    state.copy(currentWord = TextRange(offset + word.start, offset + word.end), reportsWords = true)
-                }
+        override fun onWord(index: Int, start: Int, end: Int) {
+            _state.update { state ->
+                val offset = state.sentences.getOrNull(index)?.range?.start ?: return@update state
+                val word = spokenText(state.sentences, index)?.originalRange(start, end) ?: return@update state
+                state.copy(currentWord = TextRange(offset + word.start, offset + word.end), reportsWords = true)
             }
         }
     }
