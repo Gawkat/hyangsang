@@ -12,6 +12,8 @@ import dev.kettu.hyangsang.playback.supertonic.SupertonicAudio
 import dev.kettu.hyangsang.playback.supertonic.SupertonicModel
 import dev.kettu.hyangsang.playback.supertonic.SupertonicText
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.concurrent.thread
 
 /**
@@ -22,6 +24,9 @@ import kotlin.concurrent.thread
  *         --ei steps 5 --es voice F1
  *
  * Results go to the screen and the log, with the tag SupertonicBench.
+ *
+ * With `--ez samples true`, it instead saves each voice reading the same few sentences, to compare
+ * them by ear, as WAV files in `no_backup/supertonic/samples` of the app's data.
  */
 class SupertonicBenchActivity : Activity() {
     private lateinit var output: TextView
@@ -36,7 +41,11 @@ class SupertonicBenchActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(output) })
         val steps = intent.getIntExtra("steps", 5)
         val voice = intent.getStringExtra("voice") ?: "F1"
-        thread(name = "supertonic-bench") { run(steps, voice) }
+        if (intent.getBooleanExtra("samples", false)) {
+            thread(name = "supertonic-samples") { samples(steps) }
+        } else {
+            thread(name = "supertonic-bench") { run(steps, voice) }
+        }
     }
 
     private fun report(line: String) {
@@ -82,6 +91,45 @@ class SupertonicBenchActivity : Activity() {
         }
     }
 
+    private fun samples(steps: Int) {
+        try {
+            val dir = SupertonicModel.dir(this)
+            val out = File(dir.parentFile, "samples").apply { mkdirs() }
+            Supertonic.load(dir).use { model ->
+                for (voice in SupertonicModel.voices(dir)) {
+                    model.loadStyle(SupertonicModel.voiceFile(dir, voice)).use { style ->
+                        val pause = FloatArray(model.sampleRate * 2 / 5)
+                        val parts = SAMPLE_SENTENCES.flatMap { sentence ->
+                            val audio = model.synthesize(SupertonicText.prepare(sentence), style, 1.05f, steps) { false }!!
+                            listOf(SupertonicAudio.trim(audio, model.sampleRate), pause)
+                        }
+                        val file = File(out, "$voice.wav")
+                        writeWav(file, parts, model.sampleRate)
+                        report("Saved $file")
+                    }
+                }
+            }
+            report("Done")
+        } catch (e: Throwable) {
+            Log.e(TAG, "Failed", e)
+            report("Failed: $e")
+        }
+    }
+
+    // 16-bit mono PCM
+    private fun writeWav(file: File, parts: List<FloatArray>, sampleRate: Int) {
+        val frames = parts.sumOf { it.size }
+        val buffer = ByteBuffer.allocate(44 + frames * 2).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.put("RIFF".toByteArray()).putInt(36 + frames * 2).put("WAVE".toByteArray())
+        buffer.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+            .putInt(sampleRate).putInt(sampleRate * 2).putShort(2).putShort(16)
+        buffer.put("data".toByteArray()).putInt(frames * 2)
+        for (part in parts) {
+            for (sample in part) buffer.putShort((sample.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
+        }
+        file.writeBytes(buffer.array())
+    }
+
     // The app's resident memory now and at its peak
     private fun memory(): String {
         val status = try {
@@ -96,6 +144,14 @@ class SupertonicBenchActivity : Activity() {
 
     private companion object {
         const val TAG = "SupertonicBench"
+
+        // News, numbers, a story and speech, which voices can suit differently
+        val SAMPLE_SENTENCES = listOf(
+            "정부는 내년부터 청년 주거 지원을 늘리겠다고 밝혔습니다.",
+            "한국은행은 기준금리를 연 3.5%로 동결했다고 발표했습니다.",
+            "그는 어린 시절 할머니 댁에서 보낸 여름을 떠올리며 잠시 말을 잇지 못했다.",
+            "\"정말 그렇게 생각해요?\" 그녀가 웃으며 물었다."
+        )
 
         val SENTENCES = listOf(
             "오늘 서울은 대체로 맑겠습니다.",

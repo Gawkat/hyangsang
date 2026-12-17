@@ -31,6 +31,19 @@
     <string name="listen_speed_heading">Speed</string>
     <string name="listen_voice_heading">Voice</string>
     <string name="listen_voice_number">Voice %1$d</string>
+    <!-- Supertonic's voices, in the voice menu: a name and what it sounds like -->
+    <string name="supertonic_voice_f1">Clear</string>
+    <string name="supertonic_voice_f1_description">Female, mid-pitched</string>
+    <string name="supertonic_voice_f2">Bright</string>
+    <string name="supertonic_voice_f2_description">Female, higher and lively</string>
+    <string name="supertonic_voice_f5">Warm</string>
+    <string name="supertonic_voice_f5_description">Female, lower and calm</string>
+    <string name="supertonic_voice_m1">Lively</string>
+    <string name="supertonic_voice_m1_description">Male, higher and lively</string>
+    <string name="supertonic_voice_m2">Steady</string>
+    <string name="supertonic_voice_m2_description">Male, low and even</string>
+    <string name="supertonic_voice_m5">Deep</string>
+    <string name="supertonic_voice_m5_description">Male, deepest and unhurried</string>
     <string name="listen_no_voice">No Korean voice is installed for offline use.</string>
     <string name="listen_voice_settings">Voice settings</string>
     <string name="listen_read_from_hint">Press and hold a sentence to read from there.</string>

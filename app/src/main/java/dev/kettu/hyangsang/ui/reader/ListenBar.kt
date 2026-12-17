@@ -48,6 +48,7 @@ import dev.kettu.hyangsang.R
 import dev.kettu.hyangsang.data.prefs.ReaderSettings
 import dev.kettu.hyangsang.playback.SpeechPlayback
 import dev.kettu.hyangsang.playback.SpeechState
+import dev.kettu.hyangsang.playback.supertonic.SupertonicVoice
 
 /**
  * Controls for reading the text aloud, shown under it while listening. While [onHintDone] isn't
@@ -205,10 +206,9 @@ private fun SpeedButton(
             if (chooseVoice) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 MenuHeading(stringResource(R.string.listen_voice_heading))
-                // Numbered, since the engine's names for them mean nothing to a reader
                 voices.forEachIndexed { index, name ->
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.listen_voice_number, index + 1)) },
+                        text = { VoiceLabel(name, index) },
                         trailingIcon = checkIf(name == voice),
                         onClick = {
                             showMenu = false
@@ -218,6 +218,25 @@ private fun SpeedButton(
                 }
             }
         }
+    }
+}
+
+// Supertonic's voices by name and what they sound like. The system engine's are numbered, since
+// its names for them mean nothing to a reader.
+@Composable
+private fun VoiceLabel(name: String, index: Int) {
+    val voice = SupertonicVoice.of(name)
+    if (voice == null) {
+        Text(stringResource(R.string.listen_voice_number, index + 1))
+        return
+    }
+    Column {
+        Text(stringResource(voice.nameRes))
+        Text(
+            text = stringResource(voice.description),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

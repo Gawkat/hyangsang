@@ -31,11 +31,9 @@ object SupertonicModel {
     fun isInstalled(dir: File): Boolean =
         MODELS.all { File(dir, "$it.ort").isFile } && CONFIG.all { File(dir, it).isFile } && voices(dir).isNotEmpty()
 
-    /** The names of the voices in [dir], such as F1 and M1. */
+    /** The ids of the voices the app offers that are in [dir], in [SupertonicVoice]'s order. */
     fun voices(dir: File): List<String> =
-        File(dir, VOICES).listFiles { file -> file.extension == "json" }.orEmpty()
-            .map { it.nameWithoutExtension }
-            .sorted()
+        SupertonicVoice.entries.map { it.id }.filter { voiceFile(dir, it).isFile }
 
     fun voiceFile(dir: File, name: String): File = File(dir, "$VOICES/$name.json")
 }
