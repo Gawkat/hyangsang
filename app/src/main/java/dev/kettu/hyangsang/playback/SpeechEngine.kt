@@ -1,5 +1,7 @@
 package dev.kettu.hyangsang.playback
 
+import dev.kettu.hyangsang.data.prefs.SpeechQuality
+
 /**
  * What turns sentences into speech for [SpeechPlayback]. Each sentence is spoken as one
  * [Utterance.Text], with silences between them as [Utterance.Silence].
@@ -48,6 +50,12 @@ interface SpeechEngine {
 
     /** Sets how fast to read, as a multiple of the normal rate, for the utterances queued next. */
     fun setRate(rate: Float)
+
+    /**
+     * Sets how carefully to make speech, for the utterances queued next. Only engines that make
+     * their own speech, such as Supertonic, have levels to choose from.
+     */
+    fun setQuality(quality: SpeechQuality) {}
 
     /** Replaces what's being spoken with [utterances], spoken one after the other. */
     fun speak(utterances: List<Utterance>)

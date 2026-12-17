@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextRange
 import androidx.core.content.ContextCompat
+import dev.kettu.hyangsang.data.prefs.SpeechQuality
 import dev.kettu.hyangsang.parser.ContentBlock
 import dev.kettu.hyangsang.ui.reader.sentenceRanges
 import kotlinx.coroutines.CancellationException
@@ -149,6 +150,7 @@ class SpeechPlayback(
     private var loadingNext: Job? = null
     private var engine: SpeechEngine? = null
     private var rate = 1f
+    private var quality = SpeechQuality.STANDARD
     private var voices: List<String> = emptyList()
     // The name of the voice to read with, or null for the first of voices
     private var preferredVoice: String? = null
@@ -232,6 +234,7 @@ class SpeechPlayback(
         }
         applyVoice(engine)
         engine.setRate(rate)
+        engine.setQuality(quality)
         _state.update { it.copy(status = SpeechState.Status.READY, voices = voices) }
         if (_state.value.isPlaying) play()
     }
@@ -300,6 +303,19 @@ class SpeechPlayback(
         val engine = engine ?: return
         if (_state.value.status != SpeechState.Status.READY) return
         engine.setRate(rate)
+        if (_state.value.isPlaying) speakFrom(_state.value.currentIndex)
+    }
+
+    /**
+     * Sets how carefully the engine makes speech, for engines that have levels to choose from.
+     * The sentence being read starts over at the new level.
+     */
+    fun setQuality(quality: SpeechQuality) {
+        if (quality == this.quality) return
+        this.quality = quality
+        val engine = engine ?: return
+        if (_state.value.status != SpeechState.Status.READY) return
+        engine.setQuality(quality)
         if (_state.value.isPlaying) speakFrom(_state.value.currentIndex)
     }
 

@@ -4,6 +4,7 @@ import dev.kettu.hyangsang.playback.SpeechPlayback
 import dev.kettu.hyangsang.playback.SpeechService
 import dev.kettu.hyangsang.playback.SpeechSource
 import dev.kettu.hyangsang.data.prefs.SpeechEngineChoice
+import dev.kettu.hyangsang.data.prefs.SpeechQuality
 import dev.kettu.hyangsang.playback.supertonic.SupertonicDataState
 import dev.kettu.hyangsang.playback.supertonic.SupertonicModel
 import dev.kettu.hyangsang.playback.supertonic.SupertonicVoiceData
@@ -761,6 +762,7 @@ fun MainApp(
                     val resources = LocalResources.current
                     val lookupReportCount by lookupReportRepository.reportCount.collectAsState(initial = 0)
                     val speechEngine by prefsRepository.speechEngineFlow.collectAsState(initial = SpeechEngineChoice.SYSTEM)
+                    val speechQuality by prefsRepository.speechQualityFlow.collectAsState(initial = SpeechQuality.STANDARD)
                     val supertonicData by supertonicVoiceData.state
                         .collectAsState(initial = SupertonicDataState.NotInstalled)
                     SettingsScreen(
@@ -786,6 +788,12 @@ fun MainApp(
                                 supertonicVoiceData.delete()
                             }
                         },
+                        onSpeechVoiceChange = { voice ->
+                            scope.launch { prefsRepository.setReaderSettings(readerSettings.copy(speechVoice = voice)) }
+                        },
+                        speechQuality = speechQuality,
+                        onSpeechQualityChange = { scope.launch { prefsRepository.setSpeechQuality(it) } },
+                        onPreviewVoice = speechPlayback::pause,
                         showUnreadCounts = showUnreadCounts,
                         onShowUnreadCountsChange = {
                             scope.launch { prefsRepository.setShowUnreadCounts(it) }

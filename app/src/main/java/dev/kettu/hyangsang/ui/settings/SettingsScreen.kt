@@ -31,7 +31,11 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Dataset
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -60,6 +64,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,6 +101,9 @@ import dev.kettu.hyangsang.data.prefs.ReaderFont
 import dev.kettu.hyangsang.data.prefs.ReaderSettings
 import dev.kettu.hyangsang.data.prefs.ReadingSpeed
 import dev.kettu.hyangsang.data.prefs.SpeechEngineChoice
+import dev.kettu.hyangsang.data.prefs.SpeechQuality
+import dev.kettu.hyangsang.playback.supertonic.SupertonicVoice
+import dev.kettu.hyangsang.playback.supertonic.VoicePreview
 import dev.kettu.hyangsang.playback.supertonic.SupertonicDataState
 import dev.kettu.hyangsang.playback.supertonic.SupertonicDownload
 import dev.kettu.hyangsang.ui.reader.formatLineSpacing
@@ -102,7 +112,7 @@ import dev.kettu.hyangsang.ui.theme.ThemePalette
 import dev.kettu.hyangsang.ui.utils.DateTimeUtils
 
 private enum class SettingsDialog {
-    THEME, PALETTE, READING_SPEED, SPEECH_ENGINE, SUPERTONIC_DOWNLOAD, SUPERTONIC_DATA, FEED_SYNC_INTERVAL, ARTICLE_RETENTION, CONTENT_RETENTION, DICTIONARY_ATTRIBUTION, LANGUAGE_DATA_ATTRIBUTION, PALETTE_ATTRIBUTION, DELETE_LOOKUP_REPORTS
+    THEME, PALETTE, READING_SPEED, SPEECH_ENGINE, SPEECH_VOICE, SPEECH_QUALITY, SUPERTONIC_DOWNLOAD, SUPERTONIC_DATA, FEED_SYNC_INTERVAL, ARTICLE_RETENTION, CONTENT_RETENTION, DICTIONARY_ATTRIBUTION, LANGUAGE_DATA_ATTRIBUTION, PALETTE_ATTRIBUTION, DELETE_LOOKUP_REPORTS
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -123,6 +133,11 @@ fun SettingsScreen(
     onDownloadSupertonic: () -> Unit,
     onCancelSupertonicDownload: () -> Unit,
     onDeleteSupertonic: () -> Unit,
+    onSpeechVoiceChange: (String) -> Unit,
+    speechQuality: SpeechQuality,
+    onSpeechQualityChange: (SpeechQuality) -> Unit,
+    // Before a voice's sample is read, such as to pause what's being read aloud
+    onPreviewVoice: () -> Unit,
     showUnreadCounts: Boolean,
     onShowUnreadCountsChange: (Boolean) -> Unit,
     feedSyncInterval: FeedSyncInterval,
@@ -145,6 +160,9 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var openDialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
+    val voicePreview = remember { VoicePreview(context.applicationContext) }
+    DisposableEffect(voicePreview) { onDispose { voicePreview.close() } }
+    val supertonicVoice = readerSettings.speechVoice?.let { SupertonicVoice.of(it) } ?: SupertonicVoice.entries.first()
 
     val themeOptions = listOf(
         "Light" to stringResource(R.string.theme_light),
@@ -266,6 +284,23 @@ fun SettingsScreen(
                     ),
                     onClick = { openDialog = SettingsDialog.SPEECH_ENGINE }
                 )
+                if (speechEngine == SpeechEngineChoice.SUPERTONIC && supertonicData is SupertonicDataState.Installed) {
+                    SettingsItem(
+                        icon = Icons.Outlined.Person,
+                        title = stringResource(R.string.speech_voice_setting),
+                        summary = stringResource(supertonicVoice.nameRes) + " · " +
+                            stringResource(supertonicVoice.description),
+                        onClick = { openDialog = SettingsDialog.SPEECH_VOICE }
+                    )
+                    SettingsItem(
+                        icon = Icons.Outlined.HighQuality,
+                        title = stringResource(R.string.speech_quality_setting),
+                        summary = stringResource(
+                            if (speechQuality == SpeechQuality.HIGH) R.string.speech_quality_high else R.string.speech_quality_standard
+                        ),
+                        onClick = { openDialog = SettingsDialog.SPEECH_QUALITY }
+                    )
+                }
                 SupertonicDataItem(
                     state = supertonicData,
                     onRetry = { openDialog = SettingsDialog.SUPERTONIC_DOWNLOAD },
@@ -425,7 +460,23 @@ fun SettingsScreen(
             onDismiss = dismiss
         )
 
-        SettingsDialog.SPEECH_ENGINE -> SpeechEngineDialog(
+        SettingsDialog.SPEECH_ENGINE -> DescribedChoiceDialog(
+            title = stringResource(R.string.speech_engine_setting),
+            options = listOf(
+                Triple(
+                    SpeechEngineChoice.SYSTEM,
+                    stringResource(R.string.speech_engine_system),
+                    stringResource(R.string.speech_engine_system_description)
+                ),
+                Triple(
+                    SpeechEngineChoice.SUPERTONIC,
+                    stringResource(R.string.speech_engine_supertonic),
+                    stringResource(
+                        R.string.speech_engine_supertonic_description,
+                        Formatter.formatShortFileSize(context, SupertonicDownload.SIZE_BYTES)
+                    )
+                )
+            ),
             selected = speechEngine,
             onSelect = { engine ->
                 when {
@@ -440,6 +491,58 @@ fun SettingsScreen(
             },
             onDismiss = dismiss
         )
+
+        SettingsDialog.SPEECH_QUALITY -> DescribedChoiceDialog(
+            title = stringResource(R.string.speech_quality_setting),
+            options = listOf(
+                Triple(
+                    SpeechQuality.STANDARD,
+                    stringResource(R.string.speech_quality_standard),
+                    stringResource(R.string.speech_quality_standard_description)
+                ),
+                Triple(
+                    SpeechQuality.HIGH,
+                    stringResource(R.string.speech_quality_high),
+                    stringResource(R.string.speech_quality_high_description)
+                )
+            ),
+            selected = speechQuality,
+            onSelect = { onSpeechQualityChange(it); dismiss() },
+            onDismiss = dismiss
+        )
+
+        SettingsDialog.SPEECH_VOICE -> {
+            val previewing by voicePreview.playing.collectAsState()
+            DescribedChoiceDialog(
+                title = stringResource(R.string.speech_voice_setting),
+                options = SupertonicVoice.entries.map {
+                    Triple(it, stringResource(it.nameRes), stringResource(it.description))
+                },
+                selected = supertonicVoice,
+                onSelect = { onSpeechVoiceChange(it.id) },
+                onDismiss = { voicePreview.stop(); dismiss() },
+                dismissLabel = stringResource(R.string.close),
+                trailing = { voice ->
+                    val playing = previewing == voice.id
+                    IconButton(onClick = {
+                        if (playing) {
+                            voicePreview.stop()
+                        } else {
+                            onPreviewVoice()
+                            voicePreview.play(voice.id, readerSettings.speechRate, speechQuality)
+                        }
+                    }) {
+                        Icon(
+                            if (playing) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                            contentDescription = stringResource(
+                                if (playing) R.string.speech_voice_stop_sample else R.string.speech_voice_play_sample,
+                                stringResource(voice.nameRes)
+                            )
+                        )
+                    }
+                }
+            )
+        }
 
         SettingsDialog.SUPERTONIC_DOWNLOAD -> SupertonicDownloadDialog(
             onDownload = { onDownloadSupertonic(); dismiss() },
@@ -699,36 +802,29 @@ private fun SupertonicDataItem(
     }
 }
 
+// A choice of options that each have a description under them, and optionally a button beside them
 @Composable
-private fun SpeechEngineDialog(
-    selected: SpeechEngineChoice,
-    onSelect: (SpeechEngineChoice) -> Unit,
-    onDismiss: () -> Unit
+private fun <T> DescribedChoiceDialog(
+    title: String,
+    options: List<Triple<T, String, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    onDismiss: () -> Unit,
+    dismissLabel: String = stringResource(android.R.string.cancel),
+    trailing: (@Composable (T) -> Unit)? = null
 ) {
-    val context = LocalContext.current
-    val options = listOf(
-        Triple(
-            SpeechEngineChoice.SYSTEM,
-            stringResource(R.string.speech_engine_system),
-            stringResource(R.string.speech_engine_system_description)
-        ),
-        Triple(
-            SpeechEngineChoice.SUPERTONIC,
-            stringResource(R.string.speech_engine_supertonic),
-            stringResource(
-                R.string.speech_engine_supertonic_description,
-                Formatter.formatShortFileSize(context, SupertonicDownload.SIZE_BYTES)
-            )
-        )
-    )
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.speech_engine_setting)) },
+        title = { Text(title) },
         text = {
-            Column(Modifier.selectableGroup()) {
+            Column(
+                Modifier
+                    .selectableGroup()
+                    .verticalScroll(rememberScrollState())
+            ) {
                 options.forEach { (value, label, description) ->
                     Row(
-                        verticalAlignment = Alignment.Top,
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .selectable(
@@ -739,7 +835,11 @@ private fun SpeechEngineDialog(
                             .padding(vertical = 8.dp)
                     ) {
                         RadioButton(selected = value == selected, onClick = null)
-                        Column(modifier = Modifier.padding(start = 16.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 16.dp)
+                        ) {
                             Text(text = label, style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 text = description,
@@ -747,12 +847,13 @@ private fun SpeechEngineDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        trailing?.invoke(value)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+            TextButton(onClick = onDismiss) { Text(dismissLabel) }
         }
     )
 }
@@ -858,6 +959,10 @@ fun SettingsScreenPreview() {
             onDownloadSupertonic = {},
             onCancelSupertonicDownload = {},
             onDeleteSupertonic = {},
+            onSpeechVoiceChange = {},
+            speechQuality = SpeechQuality.STANDARD,
+            onSpeechQualityChange = {},
+            onPreviewVoice = {},
             showUnreadCounts = false,
             onShowUnreadCountsChange = {},
             feedSyncInterval = FeedSyncInterval.DEFAULT,

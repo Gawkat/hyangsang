@@ -1,5 +1,7 @@
 package dev.kettu.hyangsang.playback
 
+import dev.kettu.hyangsang.data.prefs.SpeechQuality
+
 /**
  * Reads with [primary], and with the engine [createFallback] makes once [primary] can't read,
  * such as when its model fails to load. [SpeechEngine.Listener.onFallback] tells the listener
@@ -31,6 +33,8 @@ class FallbackSpeechEngine(
     override fun setVoice(name: String) = current.setVoice(name)
 
     override fun setRate(rate: Float) = current.setRate(rate)
+
+    override fun setQuality(quality: SpeechQuality) = current.setQuality(quality)
 
     override fun speak(utterances: List<SpeechEngine.Utterance>) = current.speak(utterances)
 
