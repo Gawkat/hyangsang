@@ -220,6 +220,32 @@
     <string name="background_refresh_6_hours">Every 6 hours</string>
     <string name="background_refresh_12_hours">Every 12 hours</string>
     <string name="background_refresh_daily">Once a day</string>
+    <!-- Settings: reading aloud, and Supertonic, a voice that can be downloaded -->
+    <string name="reading_aloud_section">Reading aloud</string>
+    <string name="speech_engine_setting">Voice engine</string>
+    <string name="speech_engine_system">Phone\'s voice</string>
+    <string name="speech_engine_system_description">The phone\'s own text-to-speech</string>
+    <string name="speech_engine_supertonic">Supertonic</string>
+    <string name="speech_engine_supertonic_description">Sounds more natural. Needs a %1$s download and uses more battery while reading.</string>
+    <string name="supertonic_download_title">Download Supertonic?</string>
+    <!-- %1$s is the size of the download, %2$s the address of the license -->
+    <string name="supertonic_download_text"><![CDATA[Supertonic\'s voices are a %1$s download, and reading with them uses more battery than the phone\'s voice.<br><br>The voices are licensed under the BigScience OpenRAIL-M license. It forbids some uses of them, such as breaking the law, harming or impersonating people, or giving medical advice. <a href="%2$s">Read the license</a>]]></string>
+    <string name="supertonic_download">Download</string>
+    <string name="supertonic_downloading">Downloading Supertonic</string>
+    <!-- %1$s is how much is downloaded, %2$s the size of the download -->
+    <string name="supertonic_download_progress">%1$s of %2$s</string>
+    <string name="supertonic_download_waiting">Waiting for a connection</string>
+    <string name="supertonic_download_failed">Supertonic couldn\'t be downloaded</string>
+    <string name="supertonic_download_retry">Tap to try again</string>
+    <string name="supertonic_download_cancel">Cancel download</string>
+    <string name="supertonic_voice_data">Supertonic voice data</string>
+    <!-- %1$s is the size of the voice data on the device, %2$s the address of the license -->
+    <string name="supertonic_voice_data_text"><![CDATA[Supertonic\'s voices use %1$s on this device. Deleting them switches reading aloud back to the phone\'s voice.<br><br>The voices are licensed under the BigScience OpenRAIL-M license, which forbids some uses of them. <a href="%2$s">Read the license</a>]]></string>
+    <string name="close">Close</string>
+    <string name="supertonic_download_notification">Downloading Supertonic</string>
+    <string name="downloads_notification_channel">Downloads</string>
+    <!-- In the listen bar, when Supertonic failed and the phone's voice reads instead -->
+    <string name="listen_fell_back">Supertonic couldn\'t read, so the phone\'s voice is reading.</string>
     <string name="storage_section">Storage</string>
     <string name="article_retention_setting">Old articles</string>
     <string name="article_retention_summary">Unsaved articles are removed after %1$s</string>

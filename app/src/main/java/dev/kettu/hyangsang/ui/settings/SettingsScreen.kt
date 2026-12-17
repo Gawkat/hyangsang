@@ -1,7 +1,13 @@
 package dev.kettu.hyangsang.ui.settings
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,13 +31,17 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.Dataset
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Numbers
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
@@ -40,6 +50,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -69,6 +80,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import dev.kettu.hyangsang.BuildConfig
 import dev.kettu.hyangsang.Constants
@@ -81,13 +93,16 @@ import dev.kettu.hyangsang.data.prefs.FeedSyncInterval
 import dev.kettu.hyangsang.data.prefs.ReaderFont
 import dev.kettu.hyangsang.data.prefs.ReaderSettings
 import dev.kettu.hyangsang.data.prefs.ReadingSpeed
+import dev.kettu.hyangsang.data.prefs.SpeechEngineChoice
+import dev.kettu.hyangsang.playback.supertonic.SupertonicDataState
+import dev.kettu.hyangsang.playback.supertonic.SupertonicDownload
 import dev.kettu.hyangsang.ui.reader.formatLineSpacing
 import dev.kettu.hyangsang.ui.theme.HyangsangTheme
 import dev.kettu.hyangsang.ui.theme.ThemePalette
 import dev.kettu.hyangsang.ui.utils.DateTimeUtils
 
 private enum class SettingsDialog {
-    THEME, PALETTE, READING_SPEED, FEED_SYNC_INTERVAL, ARTICLE_RETENTION, CONTENT_RETENTION, DICTIONARY_ATTRIBUTION, LANGUAGE_DATA_ATTRIBUTION, PALETTE_ATTRIBUTION, DELETE_LOOKUP_REPORTS
+    THEME, PALETTE, READING_SPEED, SPEECH_ENGINE, SUPERTONIC_DOWNLOAD, SUPERTONIC_DATA, FEED_SYNC_INTERVAL, ARTICLE_RETENTION, CONTENT_RETENTION, DICTIONARY_ATTRIBUTION, LANGUAGE_DATA_ATTRIBUTION, PALETTE_ATTRIBUTION, DELETE_LOOKUP_REPORTS
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -101,6 +116,13 @@ fun SettingsScreen(
     onTextLayoutClick: () -> Unit,
     readingSpeed: ReadingSpeed,
     onReadingSpeedChange: (ReadingSpeed) -> Unit,
+    supertonicSupported: Boolean,
+    speechEngine: SpeechEngineChoice,
+    onSpeechEngineChange: (SpeechEngineChoice) -> Unit,
+    supertonicData: SupertonicDataState,
+    onDownloadSupertonic: () -> Unit,
+    onCancelSupertonicDownload: () -> Unit,
+    onDeleteSupertonic: () -> Unit,
     showUnreadCounts: Boolean,
     onShowUnreadCountsChange: (Boolean) -> Unit,
     feedSyncInterval: FeedSyncInterval,
@@ -228,6 +250,29 @@ fun SettingsScreen(
                 summary = readingSpeedOptions.labelFor(readingSpeed),
                 onClick = { openDialog = SettingsDialog.READING_SPEED }
             )
+
+            // Supertonic is the only other engine, so without it there's nothing to choose
+            if (supertonicSupported) {
+                SectionHeader(stringResource(R.string.reading_aloud_section))
+                SettingsItem(
+                    icon = Icons.Outlined.RecordVoiceOver,
+                    title = stringResource(R.string.speech_engine_setting),
+                    summary = stringResource(
+                        if (speechEngine == SpeechEngineChoice.SUPERTONIC) {
+                            R.string.speech_engine_supertonic
+                        } else {
+                            R.string.speech_engine_system
+                        }
+                    ),
+                    onClick = { openDialog = SettingsDialog.SPEECH_ENGINE }
+                )
+                SupertonicDataItem(
+                    state = supertonicData,
+                    onRetry = { openDialog = SettingsDialog.SUPERTONIC_DOWNLOAD },
+                    onCancel = onCancelSupertonicDownload,
+                    onOpen = { openDialog = SettingsDialog.SUPERTONIC_DATA }
+                )
+            }
 
             SectionHeader(stringResource(R.string.feeds_title))
             ListItem(
@@ -380,6 +425,56 @@ fun SettingsScreen(
             onDismiss = dismiss
         )
 
+        SettingsDialog.SPEECH_ENGINE -> SpeechEngineDialog(
+            selected = speechEngine,
+            onSelect = { engine ->
+                when {
+                    engine == SpeechEngineChoice.SYSTEM || supertonicData is SupertonicDataState.Installed -> {
+                        onSpeechEngineChange(engine)
+                        dismiss()
+                    }
+                    // Supertonic becomes the engine once it's downloaded
+                    supertonicData is SupertonicDataState.Downloading -> dismiss()
+                    else -> openDialog = SettingsDialog.SUPERTONIC_DOWNLOAD
+                }
+            },
+            onDismiss = dismiss
+        )
+
+        SettingsDialog.SUPERTONIC_DOWNLOAD -> SupertonicDownloadDialog(
+            onDownload = { onDownloadSupertonic(); dismiss() },
+            onDismiss = dismiss
+        )
+
+        SettingsDialog.SUPERTONIC_DATA -> {
+            val bytes = (supertonicData as? SupertonicDataState.Installed)?.bytes
+            if (bytes == null) {
+                dismiss()
+            } else {
+                AlertDialog(
+                    onDismissRequest = dismiss,
+                    title = { Text(stringResource(R.string.supertonic_voice_data)) },
+                    text = {
+                        HtmlText(
+                            stringResource(
+                                R.string.supertonic_voice_data_text,
+                                Formatter.formatShortFileSize(context, bytes),
+                                SupertonicDownload.LICENSE_URL
+                            )
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { onDeleteSupertonic(); dismiss() }) {
+                            Text(stringResource(R.string.delete))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = dismiss) { Text(stringResource(R.string.close)) }
+                    }
+                )
+            }
+        }
+
         SettingsDialog.FEED_SYNC_INTERVAL -> ChoiceDialog(
             title = stringResource(R.string.background_refresh_setting),
             options = feedSyncOptions,
@@ -460,27 +555,31 @@ fun openInBrowser(context: Context, url: String) {
 private fun <T> List<Pair<T, String>>.labelFor(value: T): String =
     firstOrNull { it.first == value }?.second ?: ""
 
-// An attribution with links, scrollable as it can be long
+// Text with links, scrollable as it can be long
+@Composable
+private fun HtmlText(html: String) {
+    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+        Text(
+            AnnotatedString.fromHtml(
+                html,
+                linkStyles = TextLinkStyles(
+                    style = SpanStyle(
+                        color = MaterialTheme.colorScheme.primary,
+                        textDecoration = TextDecoration.Underline
+                    )
+                )
+            )
+        )
+    }
+}
+
+// An attribution with links
 @Composable
 private fun HtmlAttributionDialog(title: String, html: String, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text(
-                    AnnotatedString.fromHtml(
-                        html,
-                        linkStyles = TextLinkStyles(
-                            style = SpanStyle(
-                                color = MaterialTheme.colorScheme.primary,
-                                textDecoration = TextDecoration.Underline
-                            )
-                        )
-                    )
-                )
-            }
-        },
+        text = { HtmlText(html) },
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.ok))
@@ -529,6 +628,171 @@ private fun FeedsSummary(feeds: List<RssFeed>) {
                 append(" · ")
                 withStyle(SpanStyle(color = errorColor)) { append(failedText) }
             }
+        }
+    )
+}
+
+// The download in progress, the voice data once it's there, or a failed download to try again
+@Composable
+private fun SupertonicDataItem(
+    state: SupertonicDataState,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onOpen: () -> Unit
+) {
+    val context = LocalContext.current
+    when (state) {
+        is SupertonicDataState.Downloading -> ListItem(
+            supportingContent = {
+                Column {
+                    Text(
+                        when {
+                            state.waiting -> stringResource(R.string.supertonic_download_waiting)
+                            state.total != null -> stringResource(
+                                R.string.supertonic_download_progress,
+                                Formatter.formatShortFileSize(context, state.done),
+                                Formatter.formatShortFileSize(context, state.total)
+                            )
+                            else -> Formatter.formatShortFileSize(context, state.done)
+                        }
+                    )
+                    val total = state.total
+                    if (total != null && !state.waiting) {
+                        LinearProgressIndicator(
+                            progress = { state.done.toFloat() / total },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                        )
+                    } else {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                        )
+                    }
+                }
+            },
+            leadingContent = { Icon(Icons.Outlined.Download, contentDescription = null) },
+            trailingContent = {
+                IconButton(onClick = onCancel) {
+                    Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.supertonic_download_cancel))
+                }
+            }
+        ) { Text(stringResource(R.string.supertonic_downloading)) }
+
+        SupertonicDataState.Failed -> SettingsItem(
+            icon = Icons.Outlined.ErrorOutline,
+            title = stringResource(R.string.supertonic_download_failed),
+            summary = stringResource(R.string.supertonic_download_retry),
+            onClick = onRetry
+        )
+
+        is SupertonicDataState.Installed -> SettingsItem(
+            icon = Icons.Outlined.Storage,
+            title = stringResource(R.string.supertonic_voice_data),
+            summary = Formatter.formatShortFileSize(context, state.bytes),
+            onClick = onOpen
+        )
+
+        SupertonicDataState.NotInstalled -> Unit
+    }
+}
+
+@Composable
+private fun SpeechEngineDialog(
+    selected: SpeechEngineChoice,
+    onSelect: (SpeechEngineChoice) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val options = listOf(
+        Triple(
+            SpeechEngineChoice.SYSTEM,
+            stringResource(R.string.speech_engine_system),
+            stringResource(R.string.speech_engine_system_description)
+        ),
+        Triple(
+            SpeechEngineChoice.SUPERTONIC,
+            stringResource(R.string.speech_engine_supertonic),
+            stringResource(
+                R.string.speech_engine_supertonic_description,
+                Formatter.formatShortFileSize(context, SupertonicDownload.SIZE_BYTES)
+            )
+        )
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.speech_engine_setting)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                options.forEach { (value, label, description) ->
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = value == selected,
+                                onClick = { onSelect(value) },
+                                role = Role.RadioButton
+                            )
+                            .padding(vertical = 8.dp)
+                    ) {
+                        RadioButton(selected = value == selected, onClick = null)
+                        Column(modifier = Modifier.padding(start = 16.dp)) {
+                            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        }
+    )
+}
+
+// Asks before downloading, saying what it costs and what the license forbids. Asks to show
+// notifications too, for the download's progress, though it downloads without them
+@Composable
+private fun SupertonicDownloadDialog(onDownload: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { onDownload() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.supertonic_download_title)) },
+        text = {
+            HtmlText(
+                stringResource(
+                    R.string.supertonic_download_text,
+                    Formatter.formatShortFileSize(context, SupertonicDownload.SIZE_BYTES),
+                    SupertonicDownload.LICENSE_URL
+                )
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val ask = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                if (ask) {
+                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    onDownload()
+                }
+            }) {
+                Text(stringResource(R.string.supertonic_download))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
         }
     )
 }
@@ -587,6 +851,13 @@ fun SettingsScreenPreview() {
             onTextLayoutClick = {},
             readingSpeed = ReadingSpeed.DEFAULT,
             onReadingSpeedChange = {},
+            supertonicSupported = true,
+            speechEngine = SpeechEngineChoice.SUPERTONIC,
+            onSpeechEngineChange = {},
+            supertonicData = SupertonicDataState.Installed(147_000_000L),
+            onDownloadSupertonic = {},
+            onCancelSupertonicDownload = {},
+            onDeleteSupertonic = {},
             showUnreadCounts = false,
             onShowUnreadCountsChange = {},
             feedSyncInterval = FeedSyncInterval.DEFAULT,

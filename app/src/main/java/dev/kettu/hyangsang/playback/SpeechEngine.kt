@@ -18,8 +18,17 @@ interface SpeechEngine {
     }
 
     interface Listener {
-        /** The engine has started, with the [voices] it can read with, or none if it can't read. */
+        /**
+         * The engine has started, with the [voices] it can read with, or none if it can't read.
+         * Called again after [onFallback], for the engine read with instead.
+         */
         fun onReady(voices: List<String>)
+
+        /**
+         * The engine couldn't read, and another reads instead. What was queued is forgotten, and
+         * [onReady] follows once the other engine is ready.
+         */
+        fun onFallback() {}
 
         /** The utterance for the sentence at [index] started. */
         fun onStart(index: Int)

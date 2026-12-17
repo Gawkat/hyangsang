@@ -115,7 +115,9 @@ data class SpeechState(
     // engine is ready, and the one reading
     val voices: List<String> = emptyList(),
     val voice: String? = null,
-    val status: Status = Status.IDLE
+    val status: Status = Status.IDLE,
+    // Whether the chosen engine couldn't read, so the system's engine reads instead
+    val fellBack: Boolean = false
 ) {
     enum class Status { IDLE, LOADING, READY, UNAVAILABLE }
 
@@ -209,7 +211,8 @@ class SpeechPlayback(
             reportsWords = _state.value.reportsWords && started,
             voices = if (started) _state.value.voices else emptyList(),
             voice = if (started) _state.value.voice else null,
-            status = status
+            status = status,
+            fellBack = _state.value.fellBack && started
         )
         if (!started) engine = createEngine(appContext, audioAttributes).also { it.start(engineListener) }
 
@@ -312,6 +315,28 @@ class SpeechPlayback(
         val before = _state.value.voice
         applyVoice(engine)
         if (_state.value.isPlaying && _state.value.voice != before) speakFrom(_state.value.currentIndex)
+    }
+
+    /**
+     * Lets the engine go and starts a new one, such as after the engine was changed in the
+     * settings. Reading carries on from the sentence it was at, once the new engine is ready.
+     */
+    fun changeEngine() {
+        val old = engine ?: return
+        old.shutdown()
+        unregisterNoisyReceiver()
+        voices = emptyList()
+        _state.update {
+            it.copy(
+                currentWord = null,
+                reportsWords = false,
+                voices = emptyList(),
+                voice = null,
+                status = SpeechState.Status.LOADING,
+                fellBack = false
+            )
+        }
+        engine = createEngine(appContext, audioAttributes).also { it.start(engineListener) }
     }
 
     /** Stops reading and lets the engine go. */
@@ -471,6 +496,20 @@ class SpeechPlayback(
         override fun onReady(voices: List<String>) {
             val engine = engine ?: return // Closed meanwhile
             onEngineReady(engine, voices)
+        }
+
+        override fun onFallback() {
+            voices = emptyList()
+            _state.update {
+                it.copy(
+                    currentWord = null,
+                    reportsWords = false,
+                    voices = emptyList(),
+                    voice = null,
+                    status = SpeechState.Status.LOADING,
+                    fellBack = true
+                )
+            }
         }
 
         override fun onStart(index: Int) {

@@ -50,6 +50,15 @@ class HyangsangApplication : Application(), ImageLoaderFactory {
             }
         }
 
+        // A change of engine takes effect at once, carrying on with what's being read
+        applicationScope.launch {
+            container.userPreferencesRepository.speechEngineFlow.collect { engine ->
+                if (engine == container.speechEngine) return@collect
+                container.speechEngine = engine
+                withContext(Dispatchers.Main) { container.speechPlayback.changeEngine() }
+            }
+        }
+
         // Runs at startup and again when either setting changes
         applicationScope.launch {
             combine(

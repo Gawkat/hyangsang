@@ -1,8 +1,12 @@
 package dev.kettu.hyangsang
 
+import dev.kettu.hyangsang.data.prefs.SpeechEngineChoice
 import dev.kettu.hyangsang.playback.AndroidSpeechEngine
+import dev.kettu.hyangsang.playback.FallbackSpeechEngine
 import dev.kettu.hyangsang.playback.SpeechPlayback
 import dev.kettu.hyangsang.playback.supertonic.SupertonicEngine
+import dev.kettu.hyangsang.playback.supertonic.SupertonicModel
+import dev.kettu.hyangsang.playback.supertonic.SupertonicVoiceData
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -58,20 +62,30 @@ class AppContainer(private val context: Context) {
         retrofit.create(RssFeedService::class.java)
     }
 
+    /**
+     * The engine chosen in the settings, kept up to date by the application. The next engine
+     * reading aloud starts uses it.
+     */
+    @Volatile
+    var speechEngine = SpeechEngineChoice.SYSTEM
+
     /** Reading articles aloud, kept for as long as the app runs. */
     val speechPlayback: SpeechPlayback by lazy {
         SpeechPlayback(context) { context, audioAttributes ->
-            // Until it can be chosen in the settings, debug builds can read with Supertonic for
-            // testing. See DebugPrefsReceiver.
-            if (BuildConfig.DEBUG && context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE)
-                    .getBoolean(DEBUG_SUPERTONIC, false)
-            ) {
-                SupertonicEngine(context, audioAttributes)
+            val supertonic = speechEngine == SpeechEngineChoice.SUPERTONIC && SupertonicModel.isSupported() &&
+                SupertonicModel.isInstalled(SupertonicModel.dir(context))
+            if (supertonic) {
+                // Should the model fail, reading carries on with the system's engine
+                FallbackSpeechEngine(SupertonicEngine(context, audioAttributes)) {
+                    AndroidSpeechEngine(context, audioAttributes)
+                }
             } else {
                 AndroidSpeechEngine(context, audioAttributes)
             }
         }
     }
+
+    val supertonicVoiceData: SupertonicVoiceData by lazy { SupertonicVoiceData(context) }
 
     val articleRepository: ArticleRepository by lazy {
         ArticleRepository(database.articleDao())
@@ -123,9 +137,3 @@ class AppContainer(private val context: Context) {
 /** The container, for the `initializer` blocks of ViewModel factories. */
 val CreationExtras.appContainer: AppContainer
     get() = (this[APPLICATION_KEY] as HyangsangApplication).container
-
-/** Settings only debug builds have, set from adb by DebugPrefsReceiver. */
-const val DEBUG_PREFS = "debug"
-
-/** Whether reading aloud uses Supertonic, in debug builds. */
-const val DEBUG_SUPERTONIC = "supertonic"

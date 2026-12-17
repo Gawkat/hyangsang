@@ -73,6 +73,14 @@ fun ListenBar(
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.navigationBarsPadding()) {
+            if (state.fellBack && state.status != SpeechState.Status.UNAVAILABLE) {
+                Text(
+                    text = stringResource(R.string.listen_fell_back),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)
+                )
+            }
             if (onHintDone != null && state.status != SpeechState.Status.UNAVAILABLE) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
