@@ -327,6 +327,16 @@ the SHA-256 hash there and keeps it in Gradle's home folder, so later builds don
 To use a new AAR, update the release, file name and hash there together. `-PonnxruntimeAar=<path>`
 builds with a local AAR instead, such as one you built yourself.
 
+The app can't download the model yet, but a debug build can read aloud with it. Unzip the model zip
+into the app's `no_backup/supertonic/<MODEL_VERSION>` folder, as `SupertonicModel` describes, and
+switch reading aloud to it:
+
+```bash
+adb shell am broadcast -n dev.kettu.hyangsang.debug/dev.kettu.hyangsang.debug.DebugPrefsReceiver --ez supertonic true
+```
+
+`SupertonicBenchActivity` measures it on fixed sentences, as its comment describes.
+
 ONNX Runtime's license and third-party notices are on the app's licenses screen from
 `app/config`, since AboutLibraries only finds the licenses of Maven dependencies. When ONNX Runtime
 changes version, write them again from its source at the new tag:

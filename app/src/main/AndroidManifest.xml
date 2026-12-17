@@ -8,6 +8,8 @@
     <!-- Reading articles aloud with the screen off -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Keeps the phone awake while Supertonic makes the next sentence -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- The text-to-speech engine that reads articles aloud -->
     <queries>
