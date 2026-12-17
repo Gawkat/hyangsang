@@ -59,6 +59,12 @@ class HyangsangApplication : Application(), ImageLoaderFactory {
             }
         }
 
+        applicationScope.launch {
+            container.userPreferencesRepository.speechQualityFlow.collect { quality ->
+                withContext(Dispatchers.Main) { container.speechPlayback.setQuality(quality) }
+            }
+        }
+
         // Runs at startup and again when either setting changes
         applicationScope.launch {
             combine(

@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import dev.kettu.hyangsang.data.prefs.SpeechQuality
 import dev.kettu.hyangsang.playback.SpeechEngine
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -57,7 +58,7 @@ class SupertonicEngine(
     private val made = LinkedHashMap<Piece, Made>(16, 0.75f, true)
     private var madeFrames = 0L
 
-    private data class Piece(val text: String, val range: IntRange, val voice: String, val speed: Float)
+    private data class Piece(val text: String, val range: IntRange, val voice: String, val speed: Float, val steps: Int)
 
     private class Made(val samples: FloatArray, val words: List<WordTiming>)
 
@@ -69,6 +70,7 @@ class SupertonicEngine(
     private var voices: List<String> = emptyList()
     private var voice: String? = null
     private var rate = 1f
+    private var steps = STANDARD_STEPS
     private var playing: Playing? = null
     private var isShutDown = false
 
@@ -106,12 +108,16 @@ class SupertonicEngine(
         this.rate = rate
     }
 
+    override fun setQuality(quality: SpeechQuality) {
+        steps = if (quality == SpeechQuality.HIGH) HIGH_STEPS else STANDARD_STEPS
+    }
+
     override fun speak(utterances: List<SpeechEngine.Utterance>) {
         val voice = voice ?: return
         stopPlaying()
         main.removeCallbacks(unload)
         // The model reads a little slowly at its own speed
-        val session = Playing(utterances, voice, SPEED * rate)
+        val session = Playing(utterances, voice, SPEED * rate, steps)
         playing = session
         worker.execute { generate(session) }
         thread(name = "supertonic-player") { play(session) }
@@ -224,7 +230,7 @@ class SupertonicEngine(
         }
         for ((i, range) in pieces.withIndex()) {
             if (i > 0 && !awaitRoom(session)) return false
-            val key = Piece(utterance.text, range, session.voice, session.speed)
+            val key = Piece(utterance.text, range, session.voice, session.speed, session.steps)
             made[key]?.let {
                 val item = AudioQueue.Item(it.samples, utterance.index, i == 0, i == pieces.lastIndex, it.words)
                 if (!session.queue.put(item)) return false
@@ -236,7 +242,7 @@ class SupertonicEngine(
                     SupertonicText.prepare(utterance.text.substring(range.first, range.last + 1)),
                     style,
                     session.speed,
-                    STEPS
+                    session.steps
                 ) { session.cancelled } ?: return false
             } catch (e: Exception) {
                 // Skipped, as the system engine skips a sentence it can't read
@@ -344,7 +350,8 @@ class SupertonicEngine(
     private inner class Playing(
         val utterances: List<SpeechEngine.Utterance>,
         val voice: String,
-        val speed: Float
+        val speed: Float,
+        val steps: Int
     ) {
         val queue = AudioQueue(maxFrames = LOOKAHEAD_SECONDS * DEFAULT_SAMPLE_RATE, maxSentences = LOOKAHEAD_SENTENCES)
         val events = ConcurrentLinkedQueue<Event>()
@@ -431,7 +438,9 @@ class SupertonicEngine(
 
     private companion object {
         const val DEFAULT_SAMPLE_RATE = 44_100
-        const val STEPS = 5
+        // The model's denoising steps. 4 sounded noticeably worse, so Standard is 5
+        const val STANDARD_STEPS = 5
+        const val HIGH_STEPS = 8
         const val SPEED = 1.05f
         const val LOOKAHEAD_SECONDS = 20
         const val LOOKAHEAD_SENTENCES = 3

@@ -33,6 +33,7 @@ class UserPreferencesRepository(private val context: Context) {
         val READER_SPEECH_RATE = floatPreferencesKey("reader_speech_rate")
         val READER_SPEECH_VOICE = stringPreferencesKey("reader_speech_voice")
         val SPEECH_ENGINE = stringPreferencesKey("speech_engine")
+        val SPEECH_QUALITY = stringPreferencesKey("speech_quality")
         val READING_SPEED = stringPreferencesKey("reading_speed")
         val SHOW_UNREAD_COUNTS = booleanPreferencesKey("show_unread_counts")
         val CONTENT_RETENTION = stringPreferencesKey("content_retention")
@@ -75,6 +76,14 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setSpeechEngine(engine: SpeechEngineChoice) {
         context.dataStore.edit { it[Keys.SPEECH_ENGINE] = engine.name }
+    }
+
+    val speechQualityFlow: Flow<SpeechQuality> = context.dataStore.data.map { preferences ->
+        enumOrDefault(preferences[Keys.SPEECH_QUALITY], SpeechQuality.STANDARD)
+    }.distinctUntilChanged()
+
+    suspend fun setSpeechQuality(quality: SpeechQuality) {
+        context.dataStore.edit { it[Keys.SPEECH_QUALITY] = quality.name }
     }
 
     val readingSpeedFlow: Flow<ReadingSpeed> = context.dataStore.data.map { preferences ->

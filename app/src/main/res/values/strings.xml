@@ -227,6 +227,15 @@
     <string name="speech_engine_system_description">The phone\'s own text-to-speech</string>
     <string name="speech_engine_supertonic">Supertonic</string>
     <string name="speech_engine_supertonic_description">Sounds more natural. Needs a %1$s download and uses more battery while reading.</string>
+    <string name="speech_voice_setting">Voice</string>
+    <!-- %1$s is the voice's name, such as Clear -->
+    <string name="speech_voice_play_sample">Play a sample of %1$s</string>
+    <string name="speech_voice_stop_sample">Stop the sample of %1$s</string>
+    <string name="speech_quality_setting">Quality</string>
+    <string name="speech_quality_standard">Standard</string>
+    <string name="speech_quality_standard_description">Clear, and easy on the battery</string>
+    <string name="speech_quality_high">High</string>
+    <string name="speech_quality_high_description">Slightly clearer. Uses more battery.</string>
     <string name="supertonic_download_title">Download Supertonic?</string>
     <!-- %1$s is the size of the download, %2$s the address of the license -->
     <string name="supertonic_download_text"><![CDATA[Supertonic\'s voices are a %1$s download, and reading with them uses more battery than the phone\'s voice.<br><br>The voices are licensed under the BigScience OpenRAIL-M license. It forbids some uses of them, such as breaking the law, harming or impersonating people, or giving medical advice. <a href="%2$s">Read the license</a>]]></string>
