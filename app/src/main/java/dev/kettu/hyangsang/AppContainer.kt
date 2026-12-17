@@ -1,6 +1,8 @@
 package dev.kettu.hyangsang
 
+import dev.kettu.hyangsang.playback.AndroidSpeechEngine
 import dev.kettu.hyangsang.playback.SpeechPlayback
+import dev.kettu.hyangsang.playback.supertonic.SupertonicEngine
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
@@ -57,7 +59,19 @@ class AppContainer(private val context: Context) {
     }
 
     /** Reading articles aloud, kept for as long as the app runs. */
-    val speechPlayback: SpeechPlayback by lazy { SpeechPlayback(context) }
+    val speechPlayback: SpeechPlayback by lazy {
+        SpeechPlayback(context) { context, audioAttributes ->
+            // Until it can be chosen in the settings, debug builds can read with Supertonic for
+            // testing. See DebugPrefsReceiver.
+            if (BuildConfig.DEBUG && context.getSharedPreferences(DEBUG_PREFS, Context.MODE_PRIVATE)
+                    .getBoolean(DEBUG_SUPERTONIC, false)
+            ) {
+                SupertonicEngine(context, audioAttributes)
+            } else {
+                AndroidSpeechEngine(context, audioAttributes)
+            }
+        }
+    }
 
     val articleRepository: ArticleRepository by lazy {
         ArticleRepository(database.articleDao())
@@ -109,3 +123,9 @@ class AppContainer(private val context: Context) {
 /** The container, for the `initializer` blocks of ViewModel factories. */
 val CreationExtras.appContainer: AppContainer
     get() = (this[APPLICATION_KEY] as HyangsangApplication).container
+
+/** Settings only debug builds have, set from adb by DebugPrefsReceiver. */
+const val DEBUG_PREFS = "debug"
+
+/** Whether reading aloud uses Supertonic, in debug builds. */
+const val DEBUG_SUPERTONIC = "supertonic"

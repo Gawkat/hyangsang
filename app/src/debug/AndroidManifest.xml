@@ -8,5 +8,11 @@
             android:name=".debug.DebugPrefsReceiver"
             android:exported="true"
             android:permission="android.permission.DUMP" />
+        <!-- Measures Supertonic; started from adb -->
+        <activity
+            android:name=".debug.SupertonicBenchActivity"
+            android:exported="true"
+            android:label="Supertonic bench"
+            android:permission="android.permission.DUMP" />
     </application>
 </manifest>
