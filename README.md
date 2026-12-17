@@ -22,6 +22,7 @@ support.
     * BBC News 코리아
 * Built-in offline dictionary with context-aware tap-to-look-up when reading
 * A library of saved articles, links and text shared from other apps, and EPUB books
+* Reading aloud, with the phone's voice or the more natural Supertonic voices, downloaded on request
 * Text & layout customization
 * Background sync of feeds
 * English and Korean language support
@@ -57,6 +58,9 @@ features. See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
 * [UD Korean GSD](https://github.com/UniversalDependencies/UD_Korean-GSD) and
   [UD Korean Kaist](https://github.com/UniversalDependencies/UD_Korean-Kaist) treebanks, whose
   word counts help the analyzer choose between readings of a word
+* [Supertonic](https://github.com/supertone-inc/supertonic) by Supertone, the voices that can be
+  downloaded for reading aloud, and [ONNX Runtime](https://github.com/microsoft/onnxruntime), which
+  runs them
 
 ## License
 
@@ -71,3 +75,8 @@ the [copyright terms](https://krdict.korean.go.kr/eng/kboardPolicy/copyRightTerm
 generated dictionary database, along with the lookup evaluation sets made from its example
 sentences (`app/src/test/resources/lookup-eval-krdict-*.tsv`), is distributed under the same
 license.
+
+The Supertonic model, which the app can download for reading aloud, is not covered by this license
+either, and isn't part of the app. It is licensed under the BigScience OpenRAIL-M license, which
+restricts how it may be used. The download includes the license and a notice of how the model was
+changed (see [CONTRIBUTING.md](CONTRIBUTING.md#the-supertonic-model-or-its-onnx-runtime)).

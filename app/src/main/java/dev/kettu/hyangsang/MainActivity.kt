@@ -3,6 +3,10 @@ package dev.kettu.hyangsang
 import dev.kettu.hyangsang.playback.SpeechPlayback
 import dev.kettu.hyangsang.playback.SpeechService
 import dev.kettu.hyangsang.playback.SpeechSource
+import dev.kettu.hyangsang.data.prefs.SpeechEngineChoice
+import dev.kettu.hyangsang.playback.supertonic.SupertonicDataState
+import dev.kettu.hyangsang.playback.supertonic.SupertonicModel
+import dev.kettu.hyangsang.playback.supertonic.SupertonicVoiceData
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -207,6 +211,7 @@ class MainActivity : AppCompatActivity() {
                             prefsRepository = prefsRepository,
                             lookupReportRepository = app.container.lookupReportRepository,
                             speechPlayback = app.container.speechPlayback,
+                            supertonicVoiceData = app.container.supertonicVoiceData,
                             articleViewModel = articleViewModel,
                             dictionaryViewModel = dictionaryViewModel,
                             vocabularyViewModel = vocabularyViewModel,
@@ -308,6 +313,7 @@ fun MainApp(
     prefsRepository: UserPreferencesRepository,
     lookupReportRepository: LookupReportRepository,
     speechPlayback: SpeechPlayback,
+    supertonicVoiceData: SupertonicVoiceData,
     articleViewModel: ArticleViewModel,
     dictionaryViewModel: DictionaryViewModel,
     vocabularyViewModel: VocabularyViewModel,
@@ -754,6 +760,9 @@ fun MainApp(
                     val context = LocalContext.current
                     val resources = LocalResources.current
                     val lookupReportCount by lookupReportRepository.reportCount.collectAsState(initial = 0)
+                    val speechEngine by prefsRepository.speechEngineFlow.collectAsState(initial = SpeechEngineChoice.SYSTEM)
+                    val supertonicData by supertonicVoiceData.state
+                        .collectAsState(initial = SupertonicDataState.NotInstalled)
                     SettingsScreen(
                         currentTheme = currentTheme,
                         onThemeChange = { scope.launch { prefsRepository.setTheme(it) } },
@@ -765,6 +774,18 @@ fun MainApp(
                         },
                         readingSpeed = readingSpeed,
                         onReadingSpeedChange = { scope.launch { prefsRepository.setReadingSpeed(it) } },
+                        supertonicSupported = SupertonicModel.isSupported(),
+                        speechEngine = speechEngine,
+                        onSpeechEngineChange = { scope.launch { prefsRepository.setSpeechEngine(it) } },
+                        supertonicData = supertonicData,
+                        onDownloadSupertonic = supertonicVoiceData::download,
+                        onCancelSupertonicDownload = supertonicVoiceData::cancelDownload,
+                        onDeleteSupertonic = {
+                            scope.launch {
+                                prefsRepository.setSpeechEngine(SpeechEngineChoice.SYSTEM)
+                                supertonicVoiceData.delete()
+                            }
+                        },
                         showUnreadCounts = showUnreadCounts,
                         onShowUnreadCountsChange = {
                             scope.launch { prefsRepository.setShowUnreadCounts(it) }

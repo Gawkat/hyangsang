@@ -19,7 +19,11 @@ object SupertonicModel {
 
     private const val VOICES = "voice_styles"
 
-    fun dir(context: Context): File = File(context.noBackupFilesDir, "supertonic/$VERSION")
+    /** The folder of every version of the model, and of a download in progress. */
+    fun root(context: Context): File = File(context.noBackupFilesDir, "supertonic")
+
+    /** The folder of the version the app reads. */
+    fun dir(context: Context): File = File(root(context), "$VERSION")
 
     /**
      * Whether Supertonic can run here. It's only fast enough on 64-bit ARM, and the app's ONNX
